@@ -39,6 +39,9 @@ file that is missing or empty fails the run closed. The unconditional
 `plugin-review: context files=N reference_bytes=M` line is the control against a
 stale engine silently ignoring the env — a fail-open: the caller greps
 `reference_bytes=` and discards a verdict when a named reference was not loaded.
+Each reference is wrapped in a backtick fence LONGER than any fence its own text
+contains — a design document carries its own code fences — so the wrapper is never
+closed early by its content.
 
 The fail-closed context guard refuses a PR too large for the window rather than
 truncating it: split the PR, or raise `AI_REVIEW_CONTEXT_TOKENS`.
