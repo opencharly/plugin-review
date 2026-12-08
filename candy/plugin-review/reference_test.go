@@ -130,6 +130,30 @@ func TestProvenanceLineIsUnconditional(t *testing.T) {
 	}
 }
 
+// The wrapper fence must be longer than any run of backticks in the reference, so
+// a design that itself contains fences stays inside one block.
+func TestFenceForOutrunsInnerFences(t *testing.T) {
+	cases := []struct{ body, want string }{
+		{"no fences here", "```"},
+		{"```go\nx\n```", "````"},
+		{"````x````", "`````"},
+	}
+	for _, c := range cases {
+		if got := fenceFor(c.body); got != c.want {
+			t.Fatalf("fenceFor(%q) = %q, want %q", c.body, got, c.want)
+		}
+	}
+}
+
+func TestRenderReferenceFenceSurvivesInnerFences(t *testing.T) {
+	body := "```go\nx := 1\n```\n"
+	c := &Context{Meta: PRMeta{}, Body: "b", References: []Reference{{Path: "D", Bytes: len(body), Body: body}}}
+	out := render(c, Config{Repo: "o/r", PR: 1})
+	if !strings.Contains(out, "````\n"+body) {
+		t.Fatalf("the reference must be wrapped in a fence longer than its own:\n%s", out)
+	}
+}
+
 // The DEFAULT path (no references) must be byte-identical to the pre-change
 // prompt: no reference section and no authority sentence. A regression that
 // emits either unconditionally fails here.
