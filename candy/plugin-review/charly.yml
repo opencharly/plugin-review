@@ -84,6 +84,8 @@ plugin-review:
               description: "Headroom kept below the window."
             - name: AI_REVIEW_CONTEXT_THREAD_MAX_BYTES
               description: "Bound ONLY the assembled comment thread (bytes); the newest comments are kept whole, older ones summarised. 0 disables."
+            - name: AI_REVIEW_CONTEXT_FILES
+              description: "Comma-separated LOCAL reference files read at run time and appended BEFORE the PR body (e.g. the project's DESIGN.md, supplied from main); fail-closed on a missing or empty file."
             - name: AI_REVIEW_PROMPT
               description: "Full review rulebook; REPLACES the generic embedded default (set as an org variable, passed to the runner)."
             - name: AI_REVIEW_POST_COMMENT

@@ -94,6 +94,15 @@ type Config struct {
 	// verdict (see renderCommentThread). 0 disables the bound.
 	ThreadMaxBytes int
 
+	// ── references ──────────────────────────────────────────────────────────
+	// ContextFiles are named LOCAL files read at run time and appended to the
+	// model context BEFORE the PR body (AI_REVIEW_CONTEXT_FILES, comma-separated).
+	// The caller supplies the project's DESIGN.md from `main` here (the gate
+	// workflow is wired in its own change), so the C3 check judges the diff against
+	// the requirement text, not the author's map. A named file that is missing or
+	// empty fails the run closed (see loadReferences).
+	ContextFiles []string
+
 	// ── prompt ──────────────────────────────────────────────────────────────
 	// Prompt is the review rulebook. The SHIPPED value is a fully GENERIC
 	// default embedded in the binary (prompt.md beside charly.yml) — no
@@ -177,6 +186,7 @@ func FromEnv() Config {
 		AttemptTimeout:      envSeconds("AI_REVIEW_ATTEMPT_TIMEOUT", DefaultAttemptTimeout),
 		ContextTokens:       envInt("AI_REVIEW_CONTEXT_TOKENS", DefaultContextTokens),
 		ContextMarginTokens: envInt("AI_REVIEW_CONTEXT_MARGIN", DefaultContextMargin),
+		ContextFiles:        envList("AI_REVIEW_CONTEXT_FILES"),
 		Prompt:              envStr("AI_REVIEW_PROMPT", embeddedPrompt),
 		PostComment:         envBool("AI_REVIEW_POST_COMMENT", true),
 		Debug:               envBool("AI_REVIEW_DEBUG", false),
