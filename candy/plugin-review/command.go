@@ -40,6 +40,10 @@ func parseCommand(args []string) (Config, string, error) {
 			if v, ok := next(); ok {
 				cfg.OutPath = v
 			}
+		case a == "--context-file":
+			if v, ok := next(); ok && strings.TrimSpace(v) != "" {
+				cfg.ContextFiles = append(cfg.ContextFiles, v)
+			}
 		case a == "pr":
 			if v, ok := next(); ok {
 				if n, e := parseInt(v); e == nil {

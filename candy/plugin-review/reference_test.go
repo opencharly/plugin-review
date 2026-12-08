@@ -1,0 +1,84 @@
+package pluginreview
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// A reference file is rendered WHOLE and BEFORE the PR body: the model must read
+// the canonical design first, then judge the diff against it. A regression that
+// appends the reference after the diffs (or drops it) fails here.
+func TestRenderPlacesReferencesBeforeBody(t *testing.T) {
+	c := &Context{
+		Meta:       PRMeta{},
+		Body:       "the pull request body",
+		References: []Reference{{Path: "/tmp/DESIGN.md", Bytes: 12, Body: "# DESIGN\nrow\n"}},
+	}
+	out := render(c, Config{Repo: "o/r", PR: 1})
+
+	iRef := strings.Index(out, "### REFERENCE: /tmp/DESIGN.md (12 bytes)")
+	iBody := strings.Index(out, "## PR body")
+	if iRef < 0 {
+		t.Fatalf("the reference section is missing from the assembled context:\n%s", out)
+	}
+	if iBody < 0 {
+		t.Fatalf("the PR body section is missing from the assembled context")
+	}
+	if iRef > iBody {
+		t.Fatalf("the reference must render BEFORE the PR body (ref at %d, body at %d)", iRef, iBody)
+	}
+	if !strings.Contains(out, "# DESIGN\nrow") {
+		t.Fatalf("the reference body must be rendered whole")
+	}
+}
+
+// A named reference that is missing or empty FAILS CLOSED: a run told to use a
+// reference but unable to read it must produce no verdict, never a pass.
+func TestLoadReferencesFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+
+	missing := filepath.Join(dir, "absent.md")
+	if _, err := loadReferences([]string{missing}); err == nil || !strings.Contains(err.Error(), "inconclusive: context reference") {
+		t.Fatalf("a missing reference must fail closed with the inconclusive class, got %v", err)
+	}
+
+	empty := filepath.Join(dir, "empty.md")
+	if err := os.WriteFile(empty, []byte("  \n\t\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadReferences([]string{empty}); err == nil {
+		t.Fatalf("an empty reference must fail closed")
+	}
+
+	good := filepath.Join(dir, "DESIGN.md")
+	body := "# DESIGN\n\n| D-CODE-1 | a rule |\n"
+	if err := os.WriteFile(good, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := loadReferences([]string{good})
+	if err != nil {
+		t.Fatalf("a readable reference must load: %v", err)
+	}
+	if len(refs) != 1 || refs[0].Path != good || refs[0].Bytes != len(body) || refs[0].Body != body {
+		t.Fatalf("reference not loaded whole: %+v", refs)
+	}
+}
+
+// The env surface is the ONE constructor: AI_REVIEW_CONTEXT_FILES is parsed as a
+// comma list, and an unset value yields no references (the default path).
+func TestContextFilesFromEnv(t *testing.T) {
+	t.Setenv("AI_REVIEW_CONTEXT_FILES", "/a/DESIGN.md, /b/CONTRACT.md")
+
+	cfg := FromEnv()
+	want := []string{"/a/DESIGN.md", "/b/CONTRACT.md"}
+	if len(cfg.ContextFiles) != len(want) {
+		t.Fatalf("ContextFiles = %v, want %v", cfg.ContextFiles, want)
+	}
+	for i := range want {
+		if cfg.ContextFiles[i] != want[i] {
+			t.Fatalf("ContextFiles = %v, want %v", cfg.ContextFiles, want)
+		}
+	}
+}

@@ -30,6 +30,15 @@ model-behaviour knob is an `AI_REVIEW_*` env var, declared in `charly.yml`
 variables. `AI_REVIEW_DEBUG=1` emits the full request trace AND the model's
 reasoning, which is what an RCA needs.
 
+The engine can also be given **reference files** — named local paths supplied by
+the caller through `AI_REVIEW_CONTEXT_FILES` (comma-separated). Each is read at run
+time and rendered WHOLE, under `### REFERENCE:`, BEFORE the PR body, so the model
+reads the canonical project text (the gate supplies the project's `DESIGN.md` from
+`main`) before it judges the diff; a named file that is missing or empty fails the
+run closed, and the engine prints an unconditional
+`plugin-review: context files=N reference_bytes=M` line so the caller can prove the
+reference was actually loaded.
+
 The fail-closed context guard refuses a PR too large for the window rather than
 truncating it: split the PR, or raise `AI_REVIEW_CONTEXT_TOKENS`.
 

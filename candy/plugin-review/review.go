@@ -50,6 +50,16 @@ func Review(ctx context.Context, cfg Config) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// THE PROVENANCE LINE IS UNCONDITIONAL (never gated by Debug): the gate greps
+	// the log for `reference_bytes=` to prove the pinned engine actually loaded the
+	// named references. Without it, an engine that predates AI_REVIEW_CONTEXT_FILES
+	// silently ignores the env and reviews with no design — a fail-OPEN the
+	// workflow must be able to detect and discard.
+	refBytes := 0
+	for _, r := range c.References {
+		refBytes += r.Bytes
+	}
+	fmt.Printf("plugin-review: context files=%d reference_bytes=%d\n", len(c.References), refBytes)
 	return generate(ctx, cfg, c)
 }
 
