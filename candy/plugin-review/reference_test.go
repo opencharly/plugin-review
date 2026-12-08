@@ -1,6 +1,7 @@
 package pluginreview
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,6 +102,31 @@ func TestRenderReferencePathIsNotPresentedAsPRState(t *testing.T) {
 	}
 	if iRef > iIntro {
 		t.Fatalf("the reference must render BEFORE the PR-state intro (ref at %d, intro at %d)", iRef, iIntro)
+	}
+	// The authority claim is scoped to the reference sections and never lands in
+	// the PR-state section, so the prompt carries no contradictory scoping of the
+	// PR body.
+	iAuth := strings.Index(out, "the authority a change is judged against")
+	if iAuth < 0 || iAuth > iIntro {
+		t.Fatalf("the authority claim must be scoped to the reference block (auth=%d intro=%d)", iAuth, iIntro)
+	}
+	if !strings.Contains(out, "Each `### REFERENCE:` section below is canonical") {
+		t.Fatalf("the authority sentence must name the `### REFERENCE:` sections")
+	}
+}
+
+// The provenance line is the control a caller leans on, so it must be emitted on
+// BOTH paths and never gated by Debug (the helper has no cfg).
+func TestProvenanceLineIsUnconditional(t *testing.T) {
+	var buf bytes.Buffer
+	writeProvenance(&buf, nil)
+	if got := buf.String(); !strings.Contains(got, "plugin-review: context files=0 reference_bytes=0\n") {
+		t.Fatalf("default-path provenance = %q", got)
+	}
+	buf.Reset()
+	writeProvenance(&buf, []Reference{{Path: "a", Bytes: 5}, {Path: "b", Bytes: 7}})
+	if got := buf.String(); !strings.Contains(got, "plugin-review: context files=2 reference_bytes=12\n") {
+		t.Fatalf("reference-path provenance = %q", got)
 	}
 }
 
