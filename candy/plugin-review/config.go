@@ -97,9 +97,10 @@ type Config struct {
 	// ── references ──────────────────────────────────────────────────────────
 	// ContextFiles are named LOCAL files read at run time and appended to the
 	// model context BEFORE the PR body (AI_REVIEW_CONTEXT_FILES, comma-separated).
-	// The gate supplies the project's DESIGN.md from `main` here, so the C3 check
-	// judges the diff against the requirement text, not the author's map. A named
-	// file that is missing or empty fails the run closed (see loadReferences).
+	// The caller supplies the project's DESIGN.md from `main` here (the gate
+	// workflow is wired in its own change), so the C3 check judges the diff against
+	// the requirement text, not the author's map. A named file that is missing or
+	// empty fails the run closed (see loadReferences).
 	ContextFiles []string
 
 	// ── prompt ──────────────────────────────────────────────────────────────

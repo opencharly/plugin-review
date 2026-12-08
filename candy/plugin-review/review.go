@@ -50,11 +50,11 @@ func Review(ctx context.Context, cfg Config) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// THE PROVENANCE LINE IS UNCONDITIONAL (never gated by Debug): the gate greps
-	// the log for `reference_bytes=` to prove the pinned engine actually loaded the
+	// THE PROVENANCE LINE IS UNCONDITIONAL (never gated by Debug): the caller can
+	// grep the log for `reference_bytes=` to prove the engine actually loaded the
 	// named references. Without it, an engine that predates AI_REVIEW_CONTEXT_FILES
-	// silently ignores the env and reviews with no design — a fail-OPEN the
-	// workflow must be able to detect and discard.
+	// silently ignores the env and reviews with no design — a fail-open the caller
+	// (the gate workflow, wired in its own change) must be able to detect.
 	refBytes := 0
 	for _, r := range c.References {
 		refBytes += r.Bytes

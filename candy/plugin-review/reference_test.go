@@ -82,3 +82,17 @@ func TestContextFilesFromEnv(t *testing.T) {
 		}
 	}
 }
+
+// The DEFAULT path (no references) must be byte-identical to the pre-change
+// prompt: no reference section and no authority sentence. A regression that
+// emits either unconditionally fails here.
+func TestRenderDefaultPathHasNoReferenceText(t *testing.T) {
+	c := &Context{Meta: PRMeta{}, Body: "the body"}
+	out := render(c, Config{Repo: "o/r", PR: 1})
+	if strings.Contains(out, "## Reference files") {
+		t.Fatalf("the default path must not emit a reference section:\n%s", out)
+	}
+	if strings.Contains(out, "canonical project text") {
+		t.Fatalf("the default path must not assert reference authority:\n%s", out)
+	}
+}
