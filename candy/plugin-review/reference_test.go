@@ -83,6 +83,27 @@ func TestContextFilesFromEnv(t *testing.T) {
 	}
 }
 
+// On the reference path the canonical text must render ABOVE the PR-state intro,
+// so the intro never describes the reference as PR state. A regression that puts
+// the reference under "Everything below is … this PR" fails here.
+func TestRenderReferencePathIsNotPresentedAsPRState(t *testing.T) {
+	c := &Context{
+		Meta:       PRMeta{},
+		Body:       "the body",
+		References: []Reference{{Path: "/d/DESIGN.md", Bytes: 3, Body: "x\n"}},
+	}
+	out := render(c, Config{Repo: "o/r", PR: 1})
+
+	iRef := strings.Index(out, "## Reference files")
+	iIntro := strings.Index(out, "Everything below is the COMPLETE, CURRENT state of this PR")
+	if iRef < 0 || iIntro < 0 {
+		t.Fatalf("expected both the reference section and the PR-state intro:\n%s", out)
+	}
+	if iRef > iIntro {
+		t.Fatalf("the reference must render BEFORE the PR-state intro (ref at %d, intro at %d)", iRef, iIntro)
+	}
+}
+
 // The DEFAULT path (no references) must be byte-identical to the pre-change
 // prompt: no reference section and no authority sentence. A regression that
 // emits either unconditionally fails here.
