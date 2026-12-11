@@ -38,18 +38,26 @@ var chat = llmkit.Chat
 //     idle stall) and NEVER retried: re-issuing the same request is the measured
 //     amplifier of long runs.
 
+// Result is what a review produced: its text, and the head and author it judged — what the
+// posted HOP verdict names (hop.go).
+type Result struct {
+	Text   string
+	Head   string
+	Author string
+}
+
 // Review is the pure engine: it assembles the context, runs the primed review,
-// and returns the review text. It has NO side effects (no comment, no file write)
-// — emitting those is Emit's single job, so the command path and any embedder
-// share ONE engine and fire each effect exactly once.
-func Review(ctx context.Context, cfg Config) (string, error) {
+// and returns the review text with the head and author it judged. It has NO side effects (no
+// comment, no file write) — emitting those is Emit's single job, so the command path and any
+// embedder share ONE engine and fire each effect exactly once.
+func Review(ctx context.Context, cfg Config) (Result, error) {
 	if err := cfg.Validate(); err != nil {
-		return "", err
+		return Result{}, err
 	}
 	gh := newGHClient()
 	c, err := assemble(ctx, cfg, gh)
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
 	// THE PROVENANCE LINE IS UNCONDITIONAL (never gated by Debug): the caller can
 	// grep the log for `reference_bytes=` to prove the engine actually loaded the
@@ -57,7 +65,11 @@ func Review(ctx context.Context, cfg Config) (string, error) {
 	// silently ignores the env and reviews with no design — a fail-open the caller
 	// (the gate workflow, wired in its own change) must be able to detect.
 	writeProvenance(os.Stdout, c.References)
-	return generate(ctx, cfg, c)
+	text, err := generate(ctx, cfg, c)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Text: text, Head: c.Meta.HeadSHA, Author: AuthorSlug(c.Body, c.Meta.Author)}, nil
 }
 
 // writeProvenance emits the ONE unconditional provenance line a caller greps
@@ -126,14 +138,16 @@ func generate(ctx context.Context, cfg Config, c *Context) (string, error) {
 }
 
 // Emit is the ONE place a review result reaches the outside world: the --out file,
-// $GITHUB_OUTPUT, and (optionally) ONE PR comment. It is called exactly once, by
-// Run, AFTER Run has validated the verdict — so it writes, it does not re-judge.
+// $GITHUB_OUTPUT, and (optionally) ONE PR comment — the HOP verdict message (hop.go), whose
+// body is the review text. It is called exactly once, by Run, AFTER Run has validated the
+// verdict — so it writes, it does not re-judge.
 //
 // A failure to write --out is a REAL error: the workflow reads that file to
 // extract the verdict, so a silent write failure would turn a produced verdict
 // into an INCONCLUSIVE run. The PR comment is deliberately NON-fatal (a network
 // hiccup must not discard a valid verdict); $GITHUB_OUTPUT is best-effort.
-func Emit(ctx context.Context, cfg Config, body string) error {
+func Emit(ctx context.Context, cfg Config, res Result) error {
+	body := res.Text
 	_, distinct, n := extractVerdict(body)
 	writeGHOutputs(body, n == 1 && len(distinct) == 1, distinct)
 	fmt.Println("plugin-review: verdict_lines=" + fmt.Sprint(n) + " distinct=" + fmt.Sprint(distinct))
@@ -142,10 +156,11 @@ func Emit(ctx context.Context, cfg Config, body string) error {
 			return fmt.Errorf("write --out %s: %w", cfg.OutPath, err)
 		}
 	}
-	if cfg.PostComment && cfg.PR > 0 && cfg.Repo != "" {
-		footer := fmt.Sprintf("\n\n---\n%s/%s — action-review.\n\n[View action run](%s/%s/actions/runs/%s)",
+	if cfg.PostComment && cfg.PR > 0 && cfg.Repo != "" && n == 1 && len(distinct) == 1 {
+		footer := fmt.Sprintf("\n---\n%s/%s — action-review.\n\n[View action run](%s/%s/actions/runs/%s)\n",
 			cfg.Provider, cfg.Model, cfg.ServerURL, cfg.RepoEnv, cfg.RunID)
-		if err := newGHClient().postComment(ctx, cfg.Repo, cfg.PR, body+footer); err != nil {
+		comment := HopVerdict(cfg, distinct[0], res.Author, res.Head, body) + footer
+		if err := newGHClient().postComment(ctx, cfg.Repo, cfg.PR, comment); err != nil {
 			fmt.Println("plugin-review: comment post failed (non-fatal): " + err.Error())
 		}
 	}
@@ -158,15 +173,15 @@ func Emit(ctx context.Context, cfg Config, body string) error {
 // emitted; a verdict-less review is exit 1 (an INCONCLUSIVE class the gate keeps
 // RED) so a missing verdict can never read as a pass.
 func Run(ctx context.Context, cfg Config) (int, error) {
-	body, err := Review(ctx, cfg)
+	res, err := Review(ctx, cfg)
 	if err != nil {
 		return 1, err
 	}
-	exit, err := verdictExit(body)
+	exit, err := verdictExit(res.Text)
 	if exit != 0 || err != nil {
 		return exit, err
 	}
-	if err := Emit(ctx, cfg, body); err != nil {
+	if err := Emit(ctx, cfg, res); err != nil {
 		return 2, err
 	}
 	return 0, nil

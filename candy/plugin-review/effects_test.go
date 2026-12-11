@@ -2,6 +2,9 @@ package pluginreview
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +24,7 @@ func TestEmitWritesOutputsAndBody(t *testing.T) {
 	t.Setenv("GITHUB_OUTPUT", ghOut)
 	cfg := Config{OutPath: outPath, PostComment: false}
 	body := "## Review — BLOCK\n\nfindings\n\nVerdict: BLOCK\n"
-	if err := Emit(context.Background(), cfg, body); err != nil {
+	if err := Emit(context.Background(), cfg, Result{Text: body}); err != nil {
 		t.Fatal(err)
 	}
 	// --out holds the body verbatim.
@@ -53,7 +56,7 @@ func TestEmitNoVerdictStillWritesSuccessFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GITHUB_OUTPUT", ghOut)
-	if err := Emit(context.Background(), Config{PostComment: false}, "nothing decisive"); err != nil {
+	if err := Emit(context.Background(), Config{PostComment: false}, Result{Text: "nothing decisive"}); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(ghOut)
@@ -68,7 +71,47 @@ func TestEmitNoVerdictStillWritesSuccessFalse(t *testing.T) {
 func TestEmitOutWriteFailureIsFatal(t *testing.T) {
 	cfg := Config{OutPath: "/proc/does-not-exist/review.txt", PostComment: false}
 	t.Setenv("GITHUB_OUTPUT", "")
-	if err := Emit(context.Background(), cfg, "Verdict: PASS\n"); err == nil {
+	if err := Emit(context.Background(), cfg, Result{Text: "Verdict: PASS\n"}); err == nil {
 		t.Fatal("a failed --out write must be a real error, not a silent continue")
+	}
+}
+
+// TestEmitPostsHopVerdict pins the posted comment: Emit sends the HOP verdict message — the verb,
+// From: pr-validator, To: the author, Head: the reviewed head — whose body is the review, then
+// the run footer; the --out file keeps the review alone.
+func TestEmitPostsHopVerdict(t *testing.T) {
+	var posted string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/repos/o/r/issues/7/comments" {
+			http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusNotFound)
+			return
+		}
+		var in struct {
+			Body string `json:"body"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			t.Error(err)
+		}
+		posted = in.Body
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	t.Setenv("GITHUB_API_URL", srv.URL)
+	t.Setenv("GH_TOKEN", "test")
+	t.Setenv("GITHUB_OUTPUT", "")
+	head := strings.Repeat("c", 40)
+	review := "## Review — PASS\n\nall good\n\nVerdict: PASS\n"
+	outPath := filepath.Join(t.TempDir(), "review.txt")
+	cfg := Config{Repo: "o/r", PR: 7, PostComment: true, OutPath: outPath, RunID: "99", Provider: "p", Model: "m"}
+	if err := Emit(context.Background(), cfg, Result{Text: review, Head: head, Author: "sync-client"}); err != nil {
+		t.Fatal(err)
+	}
+	wantStart := "## PASS\n\nFrom: pr-validator\nTo: sync-client\nHead: " + head + "\n"
+	if !strings.HasPrefix(posted, wantStart) || !strings.Contains(posted, "\n\n"+review) || !strings.Contains(posted, "[View action run]") {
+		t.Errorf("posted comment is not the HOP verdict with the review as body:\n%s", posted)
+	}
+	if got, _ := os.ReadFile(outPath); string(got) != review {
+		t.Errorf("--out must hold the review alone, got %q", got)
 	}
 }

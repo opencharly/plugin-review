@@ -2,10 +2,11 @@
 
 The OpenCharly PR-review engine — the externalized `charly review` command.
 
-`command:review` assembles the **complete** PR context (the body, every changed
-file's full unified diff, the commits, and the comment thread) into **one
-message** and makes **one model call**. It emits a deterministic
-**`Verdict: PASS|BLOCK`** final line, one PR comment with a run footer, and
+`command:review` assembles the **complete** PR context (the body, the threads of
+the issues it implements, every changed file's full unified diff, the commits, and
+the comment thread) into **one message** and makes **one model call**. It emits a
+deterministic **`Verdict: PASS|BLOCK`** final line, one PR comment — a HOP
+`## PASS` / `## BLOCK` message naming the reviewed head — with a run footer, and
 `$GITHUB_OUTPUT` compatibility (`response` / `success` / `verdict`).
 
 A review is a pure function of `(rulebook, complete PR, model)`: all input is
