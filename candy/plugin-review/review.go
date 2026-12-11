@@ -162,11 +162,14 @@ func generate(ctx context.Context, cfg Config, c *Context) (string, error) {
 // A failure to write --out is a REAL error: the workflow reads that file to
 // extract the verdict, so a silent write failure would turn a produced verdict
 // into an INCONCLUSIVE run. The PR comment is deliberately NON-fatal (a network
-// hiccup must not discard a valid verdict); $GITHUB_OUTPUT is best-effort.
+// hiccup must not discard a valid verdict). A failed $GITHUB_OUTPUT write is an error: the
+// gate reads those outputs.
 func Emit(ctx context.Context, cfg Config, res Result) error {
 	body := res.Text
 	_, distinct, n := extractVerdict(body)
-	writeGHOutputs(body, n == 1 && len(distinct) == 1, distinct, res.Author)
+	if err := writeGHOutputs(body, n == 1 && len(distinct) == 1, distinct, res.Author); err != nil {
+		return err
+	}
 	fmt.Println("plugin-review: verdict_lines=" + fmt.Sprint(n) + " distinct=" + fmt.Sprint(distinct))
 	if cfg.OutPath != "" {
 		if err := os.WriteFile(cfg.OutPath, []byte(body), 0o644); err != nil {
