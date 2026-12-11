@@ -165,7 +165,9 @@ func TestModelDefaultsMatchCharlyYML(t *testing.T) {
 // without the FromEnv default branch: it would return nil for the unset case.
 func TestFromEnvMaxCompletionTokensDefault(t *testing.T) {
 	t.Setenv("AI_REVIEW_MAX_COMPLETION_TOKENS", "")
-	os.Unsetenv("AI_REVIEW_MAX_COMPLETION_TOKENS")
+	if err := os.Unsetenv("AI_REVIEW_MAX_COMPLETION_TOKENS"); err != nil {
+		t.Fatal(err)
+	}
 	c := FromEnv()
 	if c.MaxCompletionTokens == nil {
 		t.Fatal("FromEnv left MaxCompletionTokens nil with the env unset — the shipped default did not apply")

@@ -84,7 +84,9 @@ func TestSessionIDPinnedAndDisabled(t *testing.T) {
 
 func TestSessionIDUniquelyMinted(t *testing.T) {
 	// The var is UNSET (not empty) here, so the mint branch runs.
-	os.Unsetenv("AI_REVIEW_SESSION_ID")
+	if err := os.Unsetenv("AI_REVIEW_SESSION_ID"); err != nil {
+		t.Fatal(err)
+	}
 	a, b := sessionID(), sessionID()
 	if a == "" || len(a) != 32 {
 		t.Fatalf("minted id = %q, want 32 hex chars", a)

@@ -13,9 +13,10 @@ import (
 // are the only places the engine writes outside its return value, so they live
 // together and are called from exactly one site each (Emit, dbg).
 
-// writeGHOutputs writes response/success/verdict to $GITHUB_OUTPUT using the
-// heredoc form for multi-line values (GitHub's output-file spec).
-func writeGHOutputs(response string, ok bool, distinct []string) {
+// writeGHOutputs writes response/success/verdict/author to $GITHUB_OUTPUT using the
+// heredoc form for multi-line values (GitHub's output-file spec). author is the slug the
+// verdict is addressed `To:`, so the gate's own notices address the same author.
+func writeGHOutputs(response string, ok bool, distinct []string, author string) {
 	p := getenvAny("GITHUB_OUTPUT")
 	if p == "" {
 		fmt.Println("plugin-review: GITHUB_OUTPUT not set; outputs skipped")
@@ -29,6 +30,7 @@ func writeGHOutputs(response string, ok bool, distinct []string) {
 	writeOutput(&sb, "response", response)
 	writeOutput(&sb, "success", fmt.Sprint(ok))
 	writeOutput(&sb, "verdict", verdict)
+	writeOutput(&sb, "author", author)
 	_ = appendFile(p, []byte(sb.String()))
 }
 
@@ -51,9 +53,11 @@ func appendFile(p string, b []byte) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = f.Write(b)
-	return err
+	if _, err := f.Write(b); err != nil {
+		_ = f.Close() // the write's error is the one to report
+		return err
+	}
+	return f.Close() // a close can fail to flush the append
 }
 
 // randAlpha returns n lowercase-alphanumeric chars from crypto/rand (the heredoc
