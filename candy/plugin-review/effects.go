@@ -16,11 +16,11 @@ import (
 // writeGHOutputs writes response/success/verdict/author to $GITHUB_OUTPUT using the
 // heredoc form for multi-line values (GitHub's output-file spec). author is the slug the
 // verdict is addressed `To:`, so the gate's own notices address the same author.
-func writeGHOutputs(response string, ok bool, distinct []string, author string) {
+func writeGHOutputs(response string, ok bool, distinct []string, author string) error {
 	p := getenvAny("GITHUB_OUTPUT")
 	if p == "" {
 		fmt.Println("plugin-review: GITHUB_OUTPUT not set; outputs skipped")
-		return
+		return nil
 	}
 	verdict := ""
 	if ok && len(distinct) == 1 {
@@ -31,19 +31,22 @@ func writeGHOutputs(response string, ok bool, distinct []string, author string) 
 	writeOutput(&sb, "success", fmt.Sprint(ok))
 	writeOutput(&sb, "verdict", verdict)
 	writeOutput(&sb, "author", author)
-	_ = appendFile(p, []byte(sb.String()))
+	if err := appendFile(p, []byte(sb.String())); err != nil {
+		return fmt.Errorf("write GITHUB_OUTPUT %s: %w", p, err)
+	}
+	return nil
 }
 
 func writeOutput(sb *strings.Builder, name, value string) {
 	if !strings.ContainsAny(value, "\n\r") {
-		sb.WriteString("\n" + name + "=" + value)
+		sb.WriteString(name + "=" + value + "\n")
 		return
 	}
 	delim := "piout_" + randAlpha(8)
 	for strings.Contains(value, delim) {
 		delim = "piout_" + randAlpha(8)
 	}
-	sb.WriteString("\n" + name + "<<" + delim + "\n" + value + "\n" + delim)
+	sb.WriteString(name + "<<" + delim + "\n" + value + "\n" + delim + "\n")
 }
 
 // appendFile appends to $GITHUB_OUTPUT (GitHub pre-creates it; a local run may
