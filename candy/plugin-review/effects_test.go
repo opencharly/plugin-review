@@ -21,7 +21,7 @@ func TestEmitWritesOutputsAndBody(t *testing.T) {
 	t.Setenv("GITHUB_OUTPUT", ghOut)
 	cfg := Config{OutPath: outPath, PostComment: false}
 	body := "## Review — BLOCK\n\nfindings\n\nVerdict: BLOCK\n"
-	if err := Emit(context.Background(), cfg, body); err != nil {
+	if err := Emit(context.Background(), cfg, Result{Text: body, Author: "sync-client"}); err != nil {
 		t.Fatal(err)
 	}
 	// --out holds the body verbatim.
@@ -35,7 +35,7 @@ func TestEmitWritesOutputsAndBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	for _, want := range []string{"success=true", "verdict=BLOCK"} {
+	for _, want := range []string{"success=true", "verdict=BLOCK", "author=sync-client"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("$GITHUB_OUTPUT missing %q: %q", want, s)
 		}
@@ -53,7 +53,7 @@ func TestEmitNoVerdictStillWritesSuccessFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GITHUB_OUTPUT", ghOut)
-	if err := Emit(context.Background(), Config{PostComment: false}, "nothing decisive"); err != nil {
+	if err := Emit(context.Background(), Config{PostComment: false}, Result{Text: "nothing decisive"}); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(ghOut)
@@ -68,7 +68,39 @@ func TestEmitNoVerdictStillWritesSuccessFalse(t *testing.T) {
 func TestEmitOutWriteFailureIsFatal(t *testing.T) {
 	cfg := Config{OutPath: "/proc/does-not-exist/review.txt", PostComment: false}
 	t.Setenv("GITHUB_OUTPUT", "")
-	if err := Emit(context.Background(), cfg, "Verdict: PASS\n"); err == nil {
+	if err := Emit(context.Background(), cfg, Result{Text: "Verdict: PASS\n"}); err == nil {
 		t.Fatal("a failed --out write must be a real error, not a silent continue")
+	}
+}
+
+// TestVerdictComment pins the one comment a review posts: the HOP verdict message — the verb,
+// From: pr-validator, To: the author, Head: the reviewed head — whose body is the review, then
+// the run footer; and no comment when posting is off, no pull request is named, or the review
+// has no single verdict. The post itself is the unchanged postComment, proven live.
+func TestVerdictComment(t *testing.T) {
+	head := strings.Repeat("c", 40)
+	review := "## Review — PASS\n\nall good\n\nVerdict: PASS\n"
+	cfg := Config{Repo: "o/r", PR: 7, PostComment: true, RunID: "99", Provider: "p", Model: "m", ServerURL: "https://github.com", RepoEnv: "o/r"}
+	got, ok := verdictComment(cfg, Result{Text: review, Head: head, Author: "sync-client"})
+	if !ok {
+		t.Fatal("a review with one verdict must post")
+	}
+	wantStart := "## PASS\n\nFrom: pr-validator\nTo: sync-client\nHead: " + head + "\n"
+	if !strings.HasPrefix(got, wantStart) || !strings.Contains(got, "\n\n"+review) || !strings.HasSuffix(got, "[View action run](https://github.com/o/r/actions/runs/99)\n") {
+		t.Errorf("the comment is not the HOP verdict with the review as body and the run footer:\n%s", got)
+	}
+	for name, c := range map[string]struct {
+		cfg Config
+		res Result
+	}{
+		"posting off":     {Config{Repo: "o/r", PR: 7}, Result{Text: review}},
+		"no pull request": {Config{Repo: "o/r", PostComment: true}, Result{Text: review}},
+		"no repository":   {Config{PR: 7, PostComment: true}, Result{Text: review}},
+		"no verdict":      {cfg, Result{Text: "nothing decisive"}},
+		"two verdicts":    {cfg, Result{Text: "Verdict: PASS\nVerdict: BLOCK\n"}},
+	} {
+		if _, ok := verdictComment(c.cfg, c.res); ok {
+			t.Errorf("%s: no comment may be posted", name)
+		}
 	}
 }

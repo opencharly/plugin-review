@@ -17,6 +17,9 @@ assert that a check has already passed.
 
 The message contains, in order:
 - the PR body (`<pr_body>`);
+- every issue the body implements (a closing keyword or `Implements`), each under
+  `<issue_thread>` with its description and comments — where its `RCA`, `SPIKE`, `PLAN` and
+  `CLAIM` are read — or the line saying it could not be read, or that the body names none;
 - every changed file's full unified diff, each under a `### FILE: <path>` header carrying its
   status and ±counts;
 - the commit list;

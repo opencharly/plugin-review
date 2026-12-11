@@ -226,10 +226,18 @@ func TestConfigInvalidEnvFallsBack(t *testing.T) {
 // on the same PR). Explicit overrides must win; the frequency/presence penalties
 // default to the measured-best guard values and are likewise overridable.
 func TestOfficialSamplingDefaults(t *testing.T) {
-	os.Unsetenv("AI_REVIEW_TEMPERATURE")
-	os.Unsetenv("AI_REVIEW_TOP_P")
-	os.Unsetenv("AI_REVIEW_FREQUENCY_PENALTY")
-	os.Unsetenv("AI_REVIEW_PRESENCE_PENALTY")
+	if err := os.Unsetenv("AI_REVIEW_TEMPERATURE"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("AI_REVIEW_TOP_P"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("AI_REVIEW_FREQUENCY_PENALTY"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("AI_REVIEW_PRESENCE_PENALTY"); err != nil {
+		t.Fatal(err)
+	}
 	c := FromEnv()
 	if got := temperatureOrDefault(c.Temperature); got == nil || *got != 1.0 {
 		t.Errorf("temperature default = %v, want 1.0 (the vendor's value)", got)
@@ -267,10 +275,18 @@ func TestSamplingTrace(t *testing.T) {
 	t.Setenv("AI_REVIEW_PROVIDER", "p")
 	t.Setenv("AI_REVIEW_MODEL", "m")
 	t.Setenv("AI_REVIEW_BASE_URL", "http://x")
-	os.Unsetenv("AI_REVIEW_TEMPERATURE")
-	os.Unsetenv("AI_REVIEW_TOP_P")
-	os.Unsetenv("AI_REVIEW_FREQUENCY_PENALTY")
-	os.Unsetenv("AI_REVIEW_PRESENCE_PENALTY")
+	if err := os.Unsetenv("AI_REVIEW_TEMPERATURE"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("AI_REVIEW_TOP_P"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("AI_REVIEW_FREQUENCY_PENALTY"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("AI_REVIEW_PRESENCE_PENALTY"); err != nil {
+		t.Fatal(err)
+	}
 	got := samplingTrace(FromEnv())
 	want := "sampling=(temperature=1 top_p=0.95 frequency_penalty=0.5 presence_penalty=1)"
 	if got != want {
@@ -353,7 +369,7 @@ func TestRenderThreadBoundKeepsNewestAndSummarisesOmission(t *testing.T) {
 	}
 
 	// (b) the omission is EXPLICIT, never silent.
-	marker := fmt.Sprintf("older comments omitted (bodies available on the PR)")
+	marker := "older comments omitted (bodies available on the PR)"
 	if !strings.Contains(got, marker) {
 		t.Fatalf("no omission marker in the bounded thread; the drop was silent:\n%.400s", got)
 	}
@@ -437,7 +453,9 @@ func TestFromEnvReadsThreadBound(t *testing.T) {
 	if got := FromEnv().ThreadMaxBytes; got != 2048 {
 		t.Errorf("AI_REVIEW_CONTEXT_THREAD_MAX_BYTES = %d, want 2048", got)
 	}
-	os.Unsetenv("AI_REVIEW_CONTEXT_THREAD_MAX_BYTES")
+	if err := os.Unsetenv("AI_REVIEW_CONTEXT_THREAD_MAX_BYTES"); err != nil {
+		t.Fatal(err)
+	}
 	if got := FromEnv().ThreadMaxBytes; got != DefaultThreadMaxBytes {
 		t.Errorf("default ThreadMaxBytes = %d, want %d", got, DefaultThreadMaxBytes)
 	}

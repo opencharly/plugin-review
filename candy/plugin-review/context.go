@@ -52,8 +52,23 @@ type Context struct {
 	Files      []ChangedFile
 	Commits    []Commit
 	Comments   []Comment
+	Issues     []IssueThread
 	References []Reference
 	Assembled  string // the exact user message sent to the model
+}
+
+// IssueThread is one issue the pull request implements (IssueRefs): its description and every
+// comment, so the review can read the issue's RCA, SPIKE, PLAN and CLAIM. Err holds the read's
+// failure, rendered in place of the thread, so a missing or unreadable issue is something the
+// review sees and judges, never silently absent.
+type IssueThread struct {
+	Ref      IssueRef
+	Title    string
+	State    string
+	Author   string
+	Body     string
+	Comments []Comment
+	Err      string
 }
 
 // Reference is one named file supplied to the review OUTSIDE the PR — canonical
@@ -179,8 +194,16 @@ func assemble(ctx context.Context, cfg Config, gh *ghClient) (*Context, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read comment thread: %w", err)
 	}
+	var issues []IssueThread
+	for _, ref := range IssueRefs(body, repo) {
+		t, err := gh.issueThread(ctx, ref)
+		if err != nil {
+			t = IssueThread{Ref: ref, Err: err.Error()}
+		}
+		issues = append(issues, t)
+	}
 	meta.Author = author
-	c := &Context{Meta: meta, Body: body, Files: files, Commits: commits, Comments: comments, References: refs}
+	c := &Context{Meta: meta, Body: body, Files: files, Commits: commits, Comments: comments, Issues: issues, References: refs}
 	c.Assembled = render(c, cfg)
 	return c, nil
 }
@@ -207,10 +230,11 @@ func render(c *Context, cfg Config) string {
 		}
 	}
 
-	b.WriteString("Everything below is the COMPLETE, CURRENT state of this PR: the body, EVERY changed file's full unified diff, the commits, and every comment, in the `<pr_body>`, per-file `### FILE:` and `<comment_thread>` sections. You have all of it; do not assume anything is missing.\n\n")
+	b.WriteString("Everything below is the COMPLETE, CURRENT state of this PR: the body, EVERY changed file's full unified diff, the commits, and every comment, in the `<pr_body>`, `<issue_thread>`, per-file `### FILE:` and `<comment_thread>` sections. You have all of it; do not assume anything is missing.\n\n")
 	b.WriteString("## PR body\n\n<pr_body>\n")
 	b.WriteString(c.Body)
 	b.WriteString("\n</pr_body>\n\n")
+	renderIssueThreads(&b, c.Issues, cfg.ThreadMaxBytes)
 
 	fmt.Fprintf(&b, "## Changed files (%d total)\n\n", len(c.Files))
 	for _, f := range c.Files {
@@ -242,6 +266,27 @@ func render(c *Context, cfg Config) string {
 	renderCommentThread(&b, c.Comments, cfg.ThreadMaxBytes)
 	b.WriteString("</comment_thread>\n\nReview EVERY changed file's diff above LINE BY LINE. Take EVERY comment above into consideration — each is labelled with its author login — and apply the SAME evaluation criteria to each that you apply to the body: re-derive its claim against the current state and disposition it. Then end with exactly `Verdict: PASS` or `Verdict: BLOCK` on the final line.\n")
 	return b.String()
+}
+
+// renderIssueThreads emits the issues the description implements, each under its own
+// `<issue_thread>` with its description and its comments (bounded like the PR's thread), and says
+// so when the description names none.
+func renderIssueThreads(b *strings.Builder, issues []IssueThread, maxBytes int) {
+	fmt.Fprintf(b, "## Issue threads (%d issues the description implements)\n\n", len(issues))
+	if len(issues) == 0 {
+		b.WriteString("The description names no issue it implements (no closing keyword or `Implements` reference).\n\n")
+		return
+	}
+	for _, t := range issues {
+		fmt.Fprintf(b, "<issue_thread ref=%q>\n", t.Ref.String())
+		if t.Err != "" {
+			fmt.Fprintf(b, "The issue could not be read: %s\n</issue_thread>\n\n", t.Err)
+			continue
+		}
+		fmt.Fprintf(b, "### Issue %s — %q (state `%s`, opened by @%s)\n\n%s\n\n", t.Ref.String(), t.Title, t.State, t.Author, t.Body)
+		renderCommentThread(b, t.Comments, maxBytes)
+		b.WriteString("</issue_thread>\n\n")
+	}
 }
 
 // renderCommentThread emits the comment thread under a BYTE BUDGET, keeping the

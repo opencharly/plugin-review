@@ -120,3 +120,20 @@ func TestCommentsExcludesGateNoticesLive(t *testing.T) {
 	}
 	t.Logf("opencharly/plugin-review#26: raw issue comments=%d (machine notices=%d), filtered comments()=%d", len(raw), rawNotices, len(got))
 }
+
+// TestIssueThreadLive reads a REAL issue thread — opencharly/opencharly#1696, the HOP cutover's
+// issue — the way a review reads the issues a description implements: its description and its
+// comments. Live or skip: skipped when no GitHub credential is available, never a mock.
+func TestIssueThreadLive(t *testing.T) {
+	if os.Getenv("GH_TOKEN") == "" && os.Getenv("GITHUB_TOKEN") == "" {
+		t.Skip("GH_TOKEN/GITHUB_TOKEN unset — skipping the live GitHub read")
+	}
+	th, err := newGHClient().issueThread(context.Background(), IssueRef{Repo: "opencharly/opencharly", Number: 1696})
+	if err != nil {
+		t.Fatalf("issueThread(): %v", err)
+	}
+	if !strings.Contains(th.Title, "HOP") || th.Body == "" || th.Author == "" || len(th.Comments) == 0 {
+		t.Fatalf("the thread is not whole: title=%q body=%d bytes author=%q comments=%d", th.Title, len(th.Body), th.Author, len(th.Comments))
+	}
+	t.Logf("read %s: %q by @%s, %d bytes, %d comments", th.Ref, th.Title, th.Author, len(th.Body), len(th.Comments))
+}

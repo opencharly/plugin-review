@@ -25,26 +25,26 @@ func parseCommand(args []string) (Config, string, error) {
 			}
 			return "", false
 		}
-		switch {
-		case a == "--self-test":
+		switch a {
+		case "--self-test":
 			mode = "self-test"
-		case a == "--self-test-verdict":
+		case "--self-test-verdict":
 			mode = "self-test-verdict"
-		case a == "--repo":
+		case "--repo":
 			v, ok := next()
 			if !ok || strings.TrimSpace(v) == "" {
 				return Config{}, "", fmt.Errorf("--repo requires an owner/repo value")
 			}
 			cfg.Repo = v
-		case a == "--out" || a == "-o":
+		case "--out", "-o":
 			if v, ok := next(); ok {
 				cfg.OutPath = v
 			}
-		case a == "--context-file":
+		case "--context-file":
 			if v, ok := next(); ok && strings.TrimSpace(v) != "" {
 				cfg.ContextFiles = append(cfg.ContextFiles, v)
 			}
-		case a == "pr":
+		case "pr":
 			if v, ok := next(); ok {
 				if n, e := parseInt(v); e == nil {
 					cfg.PR = n

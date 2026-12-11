@@ -165,6 +165,9 @@ var gateNoticeHeaders = []string{
 // NON-BLANK line, after trimming leading whitespace, so an incidental leading
 // newline cannot smuggle a notice past the filter.
 func isGateNotice(body string) bool {
+	if isHopGateNotice(body) {
+		return true
+	}
 	for _, line := range strings.Split(body, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -236,6 +239,30 @@ func (g *ghClient) comments(ctx context.Context, repo string, pr int) ([]Comment
 	// BLOCK"/"PASS"), which the prompt requires be dispositioned ("Comment intake");
 	// the human still sees the notices intact on the PR.
 	return filterGateNotices(out), nil
+}
+
+// issueThread reads one issue a pull request implements: its description and every comment,
+// the gate's own notices dropped as on the pull request.
+func (g *ghClient) issueThread(ctx context.Context, ref IssueRef) (IssueThread, error) {
+	t := IssueThread{Ref: ref}
+	cli, err := g.client()
+	if err != nil {
+		return t, err
+	}
+	is, err := cli.Issue(ctx, ref.Repo, ref.Number)
+	if err != nil {
+		return t, err
+	}
+	t.Title, t.State, t.Author, t.Body = is.Title, is.State, is.Author, is.Body
+	cs, err := cli.PRComments(ctx, ref.Repo, ref.Number)
+	if err != nil {
+		return t, err
+	}
+	for _, c := range cs {
+		t.Comments = append(t.Comments, Comment{ID: c.ID, Kind: "issue", Author: c.Author, CreatedAt: c.CreatedAt, Body: c.Body})
+	}
+	t.Comments = filterGateNotices(t.Comments)
+	return t, nil
 }
 
 // postComment posts ONE comment (the review).

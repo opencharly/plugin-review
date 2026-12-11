@@ -119,12 +119,16 @@ func TestRenderReferencePathIsNotPresentedAsPRState(t *testing.T) {
 // BOTH paths and never gated by Debug (the helper has no cfg).
 func TestProvenanceLineIsUnconditional(t *testing.T) {
 	var buf bytes.Buffer
-	writeProvenance(&buf, nil)
+	if err := writeProvenance(&buf, nil); err != nil {
+		t.Fatal(err)
+	}
 	if got := buf.String(); !strings.Contains(got, "plugin-review: context files=0 reference_bytes=0\n") {
 		t.Fatalf("default-path provenance = %q", got)
 	}
 	buf.Reset()
-	writeProvenance(&buf, []Reference{{Path: "a", Bytes: 5}, {Path: "b", Bytes: 7}})
+	if err := writeProvenance(&buf, []Reference{{Path: "a", Bytes: 5}, {Path: "b", Bytes: 7}}); err != nil {
+		t.Fatal(err)
+	}
 	if got := buf.String(); !strings.Contains(got, "plugin-review: context files=2 reference_bytes=12\n") {
 		t.Fatalf("reference-path provenance = %q", got)
 	}
