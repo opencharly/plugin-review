@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_LABEL || 'opencharly-ubuntu' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,25 +23,28 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
+          # The fleet runners keep their module cache.
+          cache: false
       - name: Build the provider binary + .providers manifest
         run: |
           cd candy/plugin-review
-          mkdir -p /tmp/out
-          GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -o /tmp/out/review-linux-amd64 ./cmd/serve
-          GOWORK=off GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -o /tmp/out/review-linux-arm64 ./cmd/serve
+          mkdir -p "$RUNNER_TEMP/out"
+          GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/out/review-linux-amd64" ./cmd/serve
+          GOWORK=off GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/out/review-linux-arm64" ./cmd/serve
       - name: Generate .providers (needs a charly binary with __plugin-providers)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          GH="$HOME/.local/charly"; mkdir -p "$GH/bin"
-          gh release download "v${TAG:-latest}" --repo opencharly/charly --pattern 'charly-linux-amd64' --dir "$GH/bin" --clobber 2>/dev/null \
-            || gh release download --repo opencharly/charly --pattern 'charly-linux-amd64' --dir "$GH/bin" --clobber
+          GH="$RUNNER_TEMP/charly"; mkdir -p "$GH/bin"
+          # The latest charly release: this repository's tags name its own versions, not charly's.
+          gh release download --repo opencharly/charly --pattern 'charly-linux-amd64' --dir "$GH/bin" --clobber
           chmod +x "$GH/bin/charly-linux-amd64"
-          "$GH/bin/charly-linux-amd64" __plugin-providers candy/plugin-review > /tmp/out/review.providers
-          cat /tmp/out/review.providers
+          "$GH/bin/charly-linux-amd64" __plugin-providers candy/plugin-review > "$RUNNER_TEMP/out/review.providers"
+          cat "$RUNNER_TEMP/out/review.providers"
       - name: Upload assets to the release
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            /tmp/out/review-linux-amd64
-            /tmp/out/review-linux-arm64
-            /tmp/out/review.providers
+            ${{ runner.temp }}/out/review-linux-amd64
+            ${{ runner.temp }}/out/review-linux-arm64
+            ${{ runner.temp }}/out/review.providers

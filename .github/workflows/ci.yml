@@ -1,3 +1,5 @@
+# The Go gate for this plugin's own module: opencharly/.github's reusable `plugin-go.yml`
+# (gofmt, vet, build and uncached tests), on the org fleet.
 name: ci
 
 on:
@@ -9,16 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26.x"
-      - name: gofmt/vet/test
-        working-directory: candy/plugin-review
-        run: |
-          gofmt -l . | grep -v '^$' && exit 1 || true
-          go vet ./...
-          go test ./...
+  go:
+    uses: opencharly/.github/.github/workflows/plugin-go.yml@v2026.345.0543
+    with:
+      working-directory: candy/plugin-review
