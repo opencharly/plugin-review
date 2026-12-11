@@ -35,10 +35,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
           GH="$RUNNER_TEMP/charly"; mkdir -p "$GH/bin"
-          gh release download "v${TAG:-latest}" --repo opencharly/charly --pattern 'charly-linux-amd64' --dir "$GH/bin" --clobber 2>/dev/null \
-            || gh release download --repo opencharly/charly --pattern 'charly-linux-amd64' --dir "$GH/bin" --clobber
+          # The latest charly release: this repository's tags name its own versions, not charly's.
+          gh release download --repo opencharly/charly --pattern 'charly-linux-amd64' --dir "$GH/bin" --clobber
           chmod +x "$GH/bin/charly-linux-amd64"
           "$GH/bin/charly-linux-amd64" __plugin-providers candy/plugin-review > "$RUNNER_TEMP/out/review.providers"
           cat "$RUNNER_TEMP/out/review.providers"
