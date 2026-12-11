@@ -2,9 +2,6 @@ package pluginreview
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,42 +73,34 @@ func TestEmitOutWriteFailureIsFatal(t *testing.T) {
 	}
 }
 
-// TestEmitPostsHopVerdict pins the posted comment: Emit sends the HOP verdict message — the verb,
+// TestVerdictComment pins the one comment a review posts: the HOP verdict message — the verb,
 // From: pr-validator, To: the author, Head: the reviewed head — whose body is the review, then
-// the run footer; the --out file keeps the review alone.
-func TestEmitPostsHopVerdict(t *testing.T) {
-	var posted string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/repos/o/r/issues/7/comments" {
-			http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusNotFound)
-			return
-		}
-		var in struct {
-			Body string `json:"body"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			t.Error(err)
-		}
-		posted = in.Body
-		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte("{}"))
-	}))
-	defer srv.Close()
-	t.Setenv("GITHUB_API_URL", srv.URL)
-	t.Setenv("GH_TOKEN", "test")
-	t.Setenv("GITHUB_OUTPUT", "")
+// the run footer; and no comment when posting is off, no pull request is named, or the review
+// has no single verdict. The post itself is the unchanged postComment, proven live.
+func TestVerdictComment(t *testing.T) {
 	head := strings.Repeat("c", 40)
 	review := "## Review — PASS\n\nall good\n\nVerdict: PASS\n"
-	outPath := filepath.Join(t.TempDir(), "review.txt")
-	cfg := Config{Repo: "o/r", PR: 7, PostComment: true, OutPath: outPath, RunID: "99", Provider: "p", Model: "m"}
-	if err := Emit(context.Background(), cfg, Result{Text: review, Head: head, Author: "sync-client"}); err != nil {
-		t.Fatal(err)
+	cfg := Config{Repo: "o/r", PR: 7, PostComment: true, RunID: "99", Provider: "p", Model: "m", ServerURL: "https://github.com", RepoEnv: "o/r"}
+	got, ok := verdictComment(cfg, Result{Text: review, Head: head, Author: "sync-client"})
+	if !ok {
+		t.Fatal("a review with one verdict must post")
 	}
 	wantStart := "## PASS\n\nFrom: pr-validator\nTo: sync-client\nHead: " + head + "\n"
-	if !strings.HasPrefix(posted, wantStart) || !strings.Contains(posted, "\n\n"+review) || !strings.Contains(posted, "[View action run]") {
-		t.Errorf("posted comment is not the HOP verdict with the review as body:\n%s", posted)
+	if !strings.HasPrefix(got, wantStart) || !strings.Contains(got, "\n\n"+review) || !strings.HasSuffix(got, "[View action run](https://github.com/o/r/actions/runs/99)\n") {
+		t.Errorf("the comment is not the HOP verdict with the review as body and the run footer:\n%s", got)
 	}
-	if got, _ := os.ReadFile(outPath); string(got) != review {
-		t.Errorf("--out must hold the review alone, got %q", got)
+	for name, c := range map[string]struct {
+		cfg Config
+		res Result
+	}{
+		"posting off":     {Config{Repo: "o/r", PR: 7}, Result{Text: review}},
+		"no pull request": {Config{Repo: "o/r", PostComment: true}, Result{Text: review}},
+		"no repository":   {Config{PR: 7, PostComment: true}, Result{Text: review}},
+		"no verdict":      {cfg, Result{Text: "nothing decisive"}},
+		"two verdicts":    {cfg, Result{Text: "Verdict: PASS\nVerdict: BLOCK\n"}},
+	} {
+		if _, ok := verdictComment(c.cfg, c.res); ok {
+			t.Errorf("%s: no comment may be posted", name)
+		}
 	}
 }

@@ -156,15 +156,25 @@ func Emit(ctx context.Context, cfg Config, res Result) error {
 			return fmt.Errorf("write --out %s: %w", cfg.OutPath, err)
 		}
 	}
-	if cfg.PostComment && cfg.PR > 0 && cfg.Repo != "" && n == 1 && len(distinct) == 1 {
-		footer := fmt.Sprintf("\n---\n%s/%s — action-review.\n\n[View action run](%s/%s/actions/runs/%s)\n",
-			cfg.Provider, cfg.Model, cfg.ServerURL, cfg.RepoEnv, cfg.RunID)
-		comment := HopVerdict(cfg, distinct[0], res.Author, res.Head, body) + footer
+	if comment, ok := verdictComment(cfg, res); ok {
 		if err := newGHClient().postComment(ctx, cfg.Repo, cfg.PR, comment); err != nil {
 			fmt.Println("plugin-review: comment post failed (non-fatal): " + err.Error())
 		}
 	}
 	return nil
+}
+
+// verdictComment is the ONE comment a review posts, and whether it posts one: the HOP verdict
+// message (hop.go) whose body is the review, then the run footer — only when posting is on, a
+// pull request is named, and the review carries exactly one verdict.
+func verdictComment(cfg Config, res Result) (string, bool) {
+	_, distinct, n := extractVerdict(res.Text)
+	if !cfg.PostComment || cfg.PR <= 0 || cfg.Repo == "" || n != 1 || len(distinct) != 1 {
+		return "", false
+	}
+	footer := fmt.Sprintf("\n---\n%s/%s — action-review.\n\n[View action run](%s/%s/actions/runs/%s)\n",
+		cfg.Provider, cfg.Model, cfg.ServerURL, cfg.RepoEnv, cfg.RunID)
+	return HopVerdict(cfg, distinct[0], res.Author, res.Head, res.Text) + footer, true
 }
 
 // Run is the top-level command effect: Review then Emit. It returns the process
