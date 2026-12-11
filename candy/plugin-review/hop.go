@@ -19,6 +19,11 @@ import (
 // ValidatorSlug is the slug the gate's messages carry in `From:`.
 const ValidatorSlug = "pr-validator"
 
+// verdictConfidence is the tier a verdict rests on (HOP.md section 9). A review reads the pull
+// request — its description, diff, commits and threads — and never runs the change, so its claim
+// is the reading tier, not a tier that would need the reviewed code executed.
+const verdictConfidence = "documentation reviewed"
+
 var (
 	slugRe        = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 	commitRe      = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
@@ -61,7 +66,7 @@ func HopVerdict(cfg Config, verdict, to, head, review string) string {
 	if cfg.Model != "" {
 		lines = append(lines, "Model: "+strings.TrimSpace(cfg.Provider+" "+cfg.Model))
 	}
-	lines = append(lines, "Confidence: analysed on a live system")
+	lines = append(lines, "Confidence: "+verdictConfidence)
 	return strings.Join(lines, "\n") + "\n\n" + strings.TrimRight(review, "\n") + "\n"
 }
 

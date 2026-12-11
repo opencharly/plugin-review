@@ -21,10 +21,9 @@ ONE message → ONE model call → extract the deterministic `Verdict: PASS|BLOC
 the effects (`--out`, `$GITHUB_OUTPUT`, ONE PR comment). The comment is HOP's verdict
 message (the umbrella's `HOP.md`): `## PASS` or `## BLOCK`, `From: pr-validator`, `To:` the
 author the description names, `Head:` the reviewed head and the gate's header fields, then
-the review as its body; `--out` holds the review alone. The gate's own notices (`## RCA` or
-`## ASK` from `pr-validator`, which the gate's HOP leg writes, and the `## validator
-INCONCLUSIVE` and `## Auto-closed:` headers the gate writes today) are left out of every
-thread read. The body, the per-file diffs and the commits are always whole; each thread keeps its
+the review as its body; `--out` holds the review alone. The gate's own notices — a comment
+that opens with `## validator INCONCLUSIVE` or `## Auto-closed:`, or a `## RCA` or `## ASK`
+from `pr-validator` — are left out of every thread read. The body, the per-file diffs and the commits are always whole; each thread keeps its
 NEWEST comments whole and, when it exceeds `AI_REVIEW_CONTEXT_THREAD_MAX_BYTES`, summarises
 the older ones rather than letting the thread dominate the context.
 

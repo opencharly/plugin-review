@@ -42,7 +42,7 @@ func TestHopVerdict(t *testing.T) {
 	if !hopVerbLine.MatchString(lines[0]) || lines[1] != "" {
 		t.Fatalf("the message must open with its verb line and a blank line: %q", got)
 	}
-	want := []string{"From: pr-validator", "To: sync-client", "Head: " + head, "Harness: charly review", "Session: 4242", "Model: ollama-cloud deepseek-v4.1-flash", "Confidence: analysed on a live system"}
+	want := []string{"From: pr-validator", "To: sync-client", "Head: " + head, "Harness: charly review", "Session: 4242", "Model: ollama-cloud deepseek-v4.1-flash", "Confidence: documentation reviewed"}
 	for i, w := range want {
 		if lines[2+i] != w || !hopField.MatchString(lines[2+i]) {
 			t.Errorf("header line %d = %q, want %q", i, lines[2+i], w)
