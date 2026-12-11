@@ -79,15 +79,16 @@ func TestEmitOutWriteFailureIsFatal(t *testing.T) {
 // has no single verdict. The post itself is the unchanged postComment, proven live.
 func TestVerdictComment(t *testing.T) {
 	head := strings.Repeat("c", 40)
-	review := "## Review — PASS\n\nall good\n\nVerdict: PASS\n"
+	review := "**Security screen:** PASS\n\nVerdict: PASS\n"
 	cfg := Config{Repo: "o/r", PR: 7, PostComment: true, RunID: "99", Provider: "p", Model: "m", ServerURL: "https://github.com", RepoEnv: "o/r"}
 	got, ok := verdictComment(cfg, Result{Text: review, Head: head, Author: "sync-client"})
 	if !ok {
 		t.Fatal("a review with one verdict must post")
 	}
-	wantStart := "## PASS\n\nFrom: pr-validator\nTo: sync-client\nHead: " + head + "\n"
-	if !strings.HasPrefix(got, wantStart) || !strings.Contains(got, "\n\n"+review) || !strings.HasSuffix(got, "[View action run](https://github.com/o/r/actions/runs/99)\n") {
-		t.Errorf("the comment is not the HOP verdict with the review as body and the run footer:\n%s", got)
+	want := "## PASS\n\nFrom: pr-validator\nTo: sync-client\nHead: " + head + "\nHarness: charly review\nSession: 99\nModel: p m\nConfidence: documentation reviewed\n\n" +
+		"**Security screen:** PASS\n\n[View action run](https://github.com/o/r/actions/runs/99)\n"
+	if got != want {
+		t.Errorf("the comment states the verdict, the head and the model once each — in the HOP header:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 	for name, c := range map[string]struct {
 		cfg Config

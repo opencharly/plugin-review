@@ -168,16 +168,27 @@ func Emit(ctx context.Context, cfg Config, res Result) error {
 }
 
 // verdictComment is the ONE comment a review posts, and whether it posts one: the HOP verdict
-// message (hop.go) whose body is the review, then the run footer — only when posting is on, a
-// pull request is named, and the review carries exactly one verdict.
+// message (hop.go) whose body is the review without its Verdict line, then the run link — only
+// when posting is on, a pull request is named, and the review carries exactly one verdict.
 func verdictComment(cfg Config, res Result) (string, bool) {
 	_, distinct, n := extractVerdict(res.Text)
 	if !cfg.PostComment || cfg.PR <= 0 || cfg.Repo == "" || n != 1 || len(distinct) != 1 {
 		return "", false
 	}
-	footer := fmt.Sprintf("\n---\n%s/%s — action-review.\n\n[View action run](%s/%s/actions/runs/%s)\n",
-		cfg.Provider, cfg.Model, cfg.ServerURL, cfg.RepoEnv, cfg.RunID)
-	return HopVerdict(cfg, distinct[0], res.Author, res.Head, res.Text) + footer, true
+	run := fmt.Sprintf("\n[View action run](%s/%s/actions/runs/%s)\n", cfg.ServerURL, cfg.RepoEnv, cfg.RunID)
+	return HopVerdict(cfg, distinct[0], res.Author, res.Head, withoutVerdictLine(res.Text)) + run, true
+}
+
+// withoutVerdictLine drops the review's `Verdict:` line: the comment's HOP header already names the
+// verdict, and the gate reads the line from the review file (`--out`), never from the comment.
+func withoutVerdictLine(review string) string {
+	var kept []string
+	for _, line := range strings.Split(review, "\n") {
+		if !verdictRe.MatchString(strings.TrimRight(line, "\r")) {
+			kept = append(kept, line)
+		}
+	}
+	return strings.TrimRight(strings.Join(kept, "\n"), "\n\t ")
 }
 
 // Run is the top-level command effect: Review then Emit. It returns the process
