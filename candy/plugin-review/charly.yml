@@ -143,3 +143,4 @@ review-skill:
         owner: plugin-review
         triggers:
             - "`charly review` / review a PR / PR verdict"
+            - "diagnose a gate verdict — a PASS, a BLOCK or an INCONCLUSIVE — from its run's log"

@@ -19,8 +19,6 @@ import (
 //go:embed schema/*.cue
 var schemaFS embed.FS
 
-const calver = "2026.263.2100"
-
 func NewProvider() pb.ProviderServer { return &provider{} }
 
 // NewMeta advertises command:review via sdk.NewMeta → BuildCapabilities, together
@@ -30,7 +28,7 @@ func NewProvider() pb.ProviderServer { return &provider{} }
 // where a capability's authored input is its pass-through CLI grammar rather than
 // a structured plugin_input.
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta(calver,
+	return sdk.NewMeta(
 		[]sdk.ProvidedCapability{
 			{Class: "command", Word: "review"},
 		},
