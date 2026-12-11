@@ -2,6 +2,9 @@ package pluginreview
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -112,6 +115,14 @@ func generate(ctx context.Context, cfg Config, c *Context) (string, error) {
 		cfg.ReasoningEffort, cfg.MaxTokens, cfg.AttemptTimeout, cfg.StreamIdleTimeout,
 		samplingTrace(cfg),
 		len(prompt), len(user), len(c.Files), len(c.Comments))
+	if cfg.Debug {
+		digests, err := inputDigests(prompt, c)
+		if err != nil {
+			return "", err
+		}
+		dbg(cfg, "inputs — %s", digests)
+		dbg(cfg, "REQUEST USER\n%s\n[plugin-review debug: end request %d bytes]", user, len(user))
+	}
 
 	start := time.Now()
 	msg, err := chat(ctx, llm, llmkit.ToSDKMessages(msgs), nil)
@@ -137,6 +148,9 @@ func generate(ctx context.Context, cfg Config, c *Context) (string, error) {
 	if msg.Reasoning != "" {
 		dbg(cfg, "REASONING\n%s\n[plugin-review debug: end reasoning %d bytes]", msg.Reasoning, len(msg.Reasoning))
 	}
+	// The answer as the model wrote it, before any verdict parse: a run whose answer the
+	// parse rejects (no Verdict line, two verdicts) keeps what the model said in its log.
+	dbg(cfg, "CONTENT\n%s\n[plugin-review debug: end content %d bytes]", content, len(content))
 	return content, nil
 }
 
@@ -290,6 +304,38 @@ func debugFailedReasoning(cfg Config, err error) {
 	default:
 		dbg(cfg, "FAILED: no reasoning text on the error (class=%T)", err)
 	}
+}
+
+// inputDigests names every part of a review's input by the first 12 hex digits of its
+// sha256: the system prompt, the description, the changed files, the commits, the comment
+// thread, the issue threads, each reference file, and the assembled user message. Two
+// reviews of one head are compared part by part from their logs, so a changed verdict is
+// traced to the input that changed, or to none.
+func inputDigests(system string, c *Context) (string, error) {
+	digest := func(b []byte) string {
+		sum := sha256.Sum256(b)
+		return hex.EncodeToString(sum[:])[:12]
+	}
+	parts := []struct {
+		name string
+		v    any
+	}{
+		{"files", c.Files}, {"commits", c.Commits}, {"comments", c.Comments}, {"issues", c.Issues},
+	}
+	fields := []string{"system=" + digest([]byte(system)), "description=" + digest([]byte(c.Body))}
+	for _, p := range parts {
+		b, err := json.Marshal(p.v)
+		if err != nil {
+			return "", fmt.Errorf("digesting the review's %s: %w", p.name, err)
+		}
+		fields = append(fields, p.name+"="+digest(b))
+	}
+	refs := make([]string, 0, len(c.References))
+	for _, r := range c.References {
+		refs = append(refs, r.Path+"="+digest([]byte(r.Body)))
+	}
+	fields = append(fields, "references=["+strings.Join(refs, " ")+"]", "user="+digest([]byte(c.Assembled)))
+	return strings.Join(fields, " "), nil
 }
 
 // dbg emits one debug line. Debug is the SINGLE switch: it always includes the

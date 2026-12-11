@@ -3,6 +3,7 @@ package pluginreview
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -105,5 +106,52 @@ func TestGeneratePropagatesModelFailure(t *testing.T) {
 	cfg := Config{Repo: "o/r", PR: 1, MaxTokens: 10, ContextTokens: 1 << 20, ContextMarginTokens: 10}
 	if _, err := generate(context.Background(), cfg, &Context{Meta: PRMeta{Title: "t"}}); err == nil {
 		t.Fatal("a model failure must be returned")
+	}
+}
+
+// TestInputDigestsNameTheChangedPart: a change to one input part moves exactly that
+// part's digest (and the assembled message's), so two reviews of one head are told
+// apart by what they were given.
+func TestInputDigestsNameTheChangedPart(t *testing.T) {
+	base := func() *Context {
+		return &Context{
+			Body:       "## Issue\n\nCloses o/r#1",
+			Files:      []ChangedFile{{Path: "a.go", Status: "modified", Patch: "+x"}},
+			Commits:    []Commit{{SHA: "abc", Message: "fix: x"}},
+			Comments:   []Comment{{Author: "a", Body: "## PASS"}},
+			References: []Reference{{Path: "DESIGN.md", Body: "| D-CODE-1 |"}},
+			Assembled:  "user message",
+		}
+	}
+	fields := func(t *testing.T, sys string, c *Context) map[string]string {
+		t.Helper()
+		s, err := inputDigests(sys, c)
+		if err != nil {
+			t.Fatalf("inputDigests: %v", err)
+		}
+		m := map[string]string{}
+		for _, f := range strings.Fields(s) {
+			if k, v, ok := strings.Cut(f, "="); ok {
+				m[k] = v
+			}
+		}
+		return m
+	}
+	want := fields(t, "rulebook", base())
+	if again := fields(t, "rulebook", base()); fmt.Sprint(again) != fmt.Sprint(want) {
+		t.Fatalf("equal inputs must give equal digests: %v vs %v", want, again)
+	}
+	changed := base()
+	changed.Comments = append(changed.Comments, Comment{Author: "b", Body: "## ASK"})
+	changed.Assembled = "user message + ask"
+	got := fields(t, "rulebook", changed)
+	for k, v := range want {
+		moved := got[k] != v
+		if (k == "comments" || k == "user") != moved {
+			t.Errorf("%s: moved=%v, want moved only for comments and user (want %s, got %s)", k, moved, v, got[k])
+		}
+	}
+	if !strings.HasPrefix(want["references"], "[DESIGN.md=") {
+		t.Errorf("each reference is named with its digest, got %q", want["references"])
 	}
 }
