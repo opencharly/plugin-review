@@ -7,7 +7,7 @@ the issues it implements, every changed file's full unified diff, the commits, a
 the comment thread) into **one message** and makes **one model call**. It emits a
 deterministic **`Verdict: PASS|BLOCK`** final line, one PR comment — a HOP
 `## PASS` / `## BLOCK` message naming the reviewed head — with a run footer, and
-`$GITHUB_OUTPUT` compatibility (`response` / `success` / `verdict`).
+`$GITHUB_OUTPUT` compatibility (`response` / `success` / `verdict` / `author`).
 
 A review is a pure function of `(rulebook, complete PR, model)`: all input is
 read **once** and sent **once**, so there is nothing for the model to fetch and

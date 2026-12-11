@@ -11,7 +11,7 @@ plugin-review:
             sets everything from a GitHub Actions variable without a rebuild. A
             deterministic Verdict: PASS|BLOCK line, ONE PR comment (a HOP
             PASS/BLOCK message naming the reviewed head), and
-            $GITHUB_OUTPUT compatibility (response/success/verdict).
+            $GITHUB_OUTPUT compatibility (response/success/verdict/author).
         plugin:
             providers:
                 - command:review
@@ -108,7 +108,7 @@ plugin-review:
             - name: GITHUB_RUN_ID
               description: "Actions run id for the comment footer."
             - name: GITHUB_OUTPUT
-              description: "Actions output file (response/success/verdict)."
+              description: "Actions output file (response/success/verdict/author)."
             - name: GH_TOKEN
               description: "GitHub token for the PR reads."
             - name: GITHUB_TOKEN

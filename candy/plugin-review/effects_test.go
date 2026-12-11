@@ -24,7 +24,7 @@ func TestEmitWritesOutputsAndBody(t *testing.T) {
 	t.Setenv("GITHUB_OUTPUT", ghOut)
 	cfg := Config{OutPath: outPath, PostComment: false}
 	body := "## Review — BLOCK\n\nfindings\n\nVerdict: BLOCK\n"
-	if err := Emit(context.Background(), cfg, Result{Text: body}); err != nil {
+	if err := Emit(context.Background(), cfg, Result{Text: body, Author: "sync-client"}); err != nil {
 		t.Fatal(err)
 	}
 	// --out holds the body verbatim.
@@ -38,7 +38,7 @@ func TestEmitWritesOutputsAndBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	for _, want := range []string{"success=true", "verdict=BLOCK"} {
+	for _, want := range []string{"success=true", "verdict=BLOCK", "author=sync-client"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("$GITHUB_OUTPUT missing %q: %q", want, s)
 		}

@@ -149,7 +149,7 @@ func generate(ctx context.Context, cfg Config, c *Context) (string, error) {
 func Emit(ctx context.Context, cfg Config, res Result) error {
 	body := res.Text
 	_, distinct, n := extractVerdict(body)
-	writeGHOutputs(body, n == 1 && len(distinct) == 1, distinct)
+	writeGHOutputs(body, n == 1 && len(distinct) == 1, distinct, res.Author)
 	fmt.Println("plugin-review: verdict_lines=" + fmt.Sprint(n) + " distinct=" + fmt.Sprint(distinct))
 	if cfg.OutPath != "" {
 		if err := os.WriteFile(cfg.OutPath, []byte(body), 0o644); err != nil {
