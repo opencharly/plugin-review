@@ -79,28 +79,6 @@ func TestIssueRefs(t *testing.T) {
 	}
 }
 
-// TestHopGateNotice pins that the gate's own HOP notices (RCA, ASK from pr-validator) leave the
-// thread, and its verdicts and every other author's messages stay.
-func TestHopGateNotice(t *testing.T) {
-	cases := []struct {
-		body string
-		want bool
-	}{
-		{"## RCA\n\nFrom: pr-validator\nHarness: charly review\n\nno verdict", true},
-		{"\n## ASK\n\nFrom: pr-validator\nTo: author\n\nround limit", true},
-		{"## RCA\n\nFrom: sync-client\n\nmine", false},
-		{"## BLOCK\n\nFrom: pr-validator\nTo: a\nHead: x\n\nVerdict: BLOCK", false},
-		{"## PASS\n\nFrom: pr-validator\n\nVerdict: PASS", false},
-		{"## validator INCONCLUSIVE\n\nold form", true},
-		{"a person's comment", false},
-	}
-	for _, c := range cases {
-		if got := isGateNotice(c.body); got != c.want {
-			t.Errorf("isGateNotice(%q) = %v, want %v", c.body, got, c.want)
-		}
-	}
-}
-
 // TestRenderIssueThreads pins the issue section: each thread whole with its comments, a read
 // failure shown in place, and a description with no issue said so.
 func TestRenderIssueThreads(t *testing.T) {

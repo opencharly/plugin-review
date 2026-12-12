@@ -110,10 +110,10 @@ func IssueRefs(description, repo string) []IssueRef {
 	return out
 }
 
-// isHopGateNotice reports whether body is a HOP message the gate posts about itself — an `RCA`
+// isGateNotice reports whether body is a HOP message the gate posts about itself — an `RCA`
 // (a run with no verdict) or an `ASK` (a round limit, an unarmed landing) from `pr-validator`.
 // Its verdicts, `PASS` and `BLOCK`, are review history and stay in the thread.
-func isHopGateNotice(body string) bool {
+func isGateNotice(body string) bool {
 	lines := strings.Split(strings.TrimLeft(body, " \t\r\n"), "\n")
 	if len(lines) < 3 {
 		return false

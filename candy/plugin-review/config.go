@@ -88,8 +88,8 @@ type Config struct {
 	// (AI_REVIEW_CONTEXT_THREAD_MAX_BYTES). The PR body, every changed file's
 	// full patch, and the commits are NEVER bounded — the prompt reviews every
 	// file LINE BY LINE. The thread is the one section that grows without limit
-	// (a long review round trip, and the gate's own multi-KB machine notices),
-	// and on a real PR it measured ~116 KB of a 146 KB context — the size at
+	// (a long review round trip; the gate's own notices are dropped from it, see
+	// isGateNotice), and on a real PR it measured ~116 KB of a 146 KB context — the size at
 	// which the model entered a degenerate repetition collapse and returned no
 	// verdict (see renderCommentThread). 0 disables the bound.
 	ThreadMaxBytes int
