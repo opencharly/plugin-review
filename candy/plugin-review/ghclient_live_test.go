@@ -76,13 +76,12 @@ func TestAssembleLiveCarriesAuthorship(t *testing.T) {
 	t.Logf("PR author=%s comments=%d kinds=%v", c.Meta.Author, len(c.Comments), kinds)
 }
 
-// TestCommentsExcludesGateNoticesLive is the live proof for
-// opencharly/plugin-review#30 against the REAL opencharly/plugin-review#26 — a PR
-// whose thread carries BOTH machine notices (a "## validator INCONCLUSIVE" and a
-// "## Auto-closed:"). comments() must return NEITHER, while the RAW PRComments
-// read still contains them (so the assertion is not vacuous: the filter is doing
-// the work, not an empty PR). Live or skip: skipped when no GitHub credential is
-// available, never a mock of the API.
+// TestCommentsExcludesGateNoticesLive is the live proof that comments() drops the gate's own
+// notices from REAL threads: opencharly/docs#264 carries the gate's `ASK`s (a round limit, an
+// unarmed landing) and opencharly/action-review#66 its INCONCLUSIVE `RCA`s. comments() must
+// return none, while the RAW PRComments read still contains them (so the assertion is not
+// vacuous: the filter is doing the work, not an empty PR). Live or skip: skipped when no GitHub
+// credential is available, never a mock of the API.
 func TestCommentsExcludesGateNoticesLive(t *testing.T) {
 	if os.Getenv("GH_TOKEN") == "" && os.Getenv("GITHUB_TOKEN") == "" {
 		t.Skip("GH_TOKEN/GITHUB_TOKEN unset — skipping the live GitHub read")
@@ -92,33 +91,38 @@ func TestCommentsExcludesGateNoticesLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client(): %v", err)
 	}
-	// The RAW issue comments — the unfiltered source comments() reads.
-	raw, err := cli.PRComments(context.Background(), "opencharly/plugin-review", 26)
-	if err != nil {
-		t.Fatalf("PRComments(): %v", err)
-	}
-	rawNotices := 0
-	for _, c := range raw {
-		if isGateNotice(c.Body) {
-			rawNotices++
+	for _, f := range []struct {
+		repo string
+		pr   int
+	}{{"opencharly/docs", 264}, {"opencharly/action-review", 66}} {
+		// The RAW issue comments — the unfiltered source comments() reads.
+		raw, err := cli.PRComments(context.Background(), f.repo, f.pr)
+		if err != nil {
+			t.Fatalf("%s#%d PRComments(): %v", f.repo, f.pr, err)
 		}
-	}
-	if rawNotices == 0 {
-		t.Fatalf("fixture PR opencharly/plugin-review#26 carries no machine notice — the live assertion would be vacuous")
-	}
-	got, err := gh.comments(context.Background(), "opencharly/plugin-review", 26)
-	if err != nil {
-		t.Fatalf("comments(): %v", err)
-	}
-	for _, c := range got {
-		if isGateNotice(c.Body) {
-			t.Errorf("comments() returned a gate machine notice (id=%d): %.80q", c.ID, c.Body)
+		rawNotices := 0
+		for _, c := range raw {
+			if isGateNotice(c.Body) {
+				rawNotices++
+			}
 		}
+		if rawNotices == 0 {
+			t.Fatalf("fixture PR %s#%d carries no gate notice — the live assertion would be vacuous", f.repo, f.pr)
+		}
+		got, err := gh.comments(context.Background(), f.repo, f.pr)
+		if err != nil {
+			t.Fatalf("%s#%d comments(): %v", f.repo, f.pr, err)
+		}
+		for _, c := range got {
+			if isGateNotice(c.Body) {
+				t.Errorf("%s#%d: comments() returned a gate notice (id=%d): %.80q", f.repo, f.pr, c.ID, c.Body)
+			}
+		}
+		if len(got) >= len(raw) {
+			t.Errorf("%s#%d: comments() returned %d comments, raw has %d — the %d gate notice(s) were not dropped", f.repo, f.pr, len(got), len(raw), rawNotices)
+		}
+		t.Logf("%s#%d: raw issue comments=%d (gate notices=%d), filtered comments()=%d", f.repo, f.pr, len(raw), rawNotices, len(got))
 	}
-	if len(got) >= len(raw) {
-		t.Errorf("comments() returned %d comments, raw has %d — the %d machine notice(s) were not dropped", len(got), len(raw), rawNotices)
-	}
-	t.Logf("opencharly/plugin-review#26: raw issue comments=%d (machine notices=%d), filtered comments()=%d", len(raw), rawNotices, len(got))
 }
 
 // TestIssueThreadLive reads a REAL issue thread — opencharly/opencharly#1696, the HOP cutover's
