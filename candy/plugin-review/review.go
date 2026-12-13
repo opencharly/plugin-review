@@ -41,12 +41,9 @@ var chat = llmkit.Chat
 //     idle stall) and NEVER retried: re-issuing the same request is the measured
 //     amplifier of long runs.
 
-// Result is what a review produced: its text, and the head and author it judged — what the
-// posted HOP verdict names (hop.go).
+// Result is what a review produced: its text, with its `Verdict:` line.
 type Result struct {
-	Text   string
-	Head   string
-	Author string
+	Text string
 }
 
 // Review is the pure engine: it assembles the context, runs the primed review,
@@ -74,7 +71,7 @@ func Review(ctx context.Context, cfg Config) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Text: text, Head: c.Meta.HeadSHA, Author: AuthorSlug(c.Body, c.Meta.Author)}, nil
+	return Result{Text: text}, nil
 }
 
 // writeProvenance emits the ONE unconditional provenance line a caller greps
@@ -154,20 +151,18 @@ func generate(ctx context.Context, cfg Config, c *Context) (string, error) {
 	return content, nil
 }
 
-// Emit is the ONE place a review result reaches the outside world: the --out file,
-// $GITHUB_OUTPUT, and (optionally) ONE PR comment — the HOP verdict message (hop.go), whose
-// body is the review text. It is called exactly once, by Run, AFTER Run has validated the
+// Emit is the ONE place a review result reaches the outside world: the --out file and
+// $GITHUB_OUTPUT. It posts nothing: the caller posts the verdict as HOP's message, written by
+// the umbrella's HOP tools. It is called exactly once, by Run, AFTER Run has validated the
 // verdict — so it writes, it does not re-judge.
 //
-// A failure to write --out is a REAL error: the workflow reads that file to
-// extract the verdict, so a silent write failure would turn a produced verdict
-// into an INCONCLUSIVE run. The PR comment is deliberately NON-fatal (a network
-// hiccup must not discard a valid verdict). A failed $GITHUB_OUTPUT write is an error: the
-// gate reads those outputs.
+// A failure to write --out is a REAL error: the workflow reads that file to extract the
+// verdict and to post it, so a silent write failure would turn a produced verdict into an
+// INCONCLUSIVE run. A failed $GITHUB_OUTPUT write is an error: the gate reads those outputs.
 func Emit(ctx context.Context, cfg Config, res Result) error {
 	body := res.Text
 	_, distinct, n := extractVerdict(body)
-	if err := writeGHOutputs(body, n == 1 && len(distinct) == 1, distinct, res.Author); err != nil {
+	if err := writeGHOutputs(body, n == 1 && len(distinct) == 1, distinct); err != nil {
 		return err
 	}
 	fmt.Println("plugin-review: verdict_lines=" + fmt.Sprint(n) + " distinct=" + fmt.Sprint(distinct))
@@ -176,36 +171,7 @@ func Emit(ctx context.Context, cfg Config, res Result) error {
 			return fmt.Errorf("write --out %s: %w", cfg.OutPath, err)
 		}
 	}
-	if comment, ok := verdictComment(cfg, res); ok {
-		if err := newGHClient().postComment(ctx, cfg.Repo, cfg.PR, comment); err != nil {
-			fmt.Println("plugin-review: comment post failed (non-fatal): " + err.Error())
-		}
-	}
 	return nil
-}
-
-// verdictComment is the ONE comment a review posts, and whether it posts one: the HOP verdict
-// message (hop.go) whose body is the review without its Verdict line, then the run link — only
-// when posting is on, a pull request is named, and the review carries exactly one verdict.
-func verdictComment(cfg Config, res Result) (string, bool) {
-	_, distinct, n := extractVerdict(res.Text)
-	if !cfg.PostComment || cfg.PR <= 0 || cfg.Repo == "" || n != 1 || len(distinct) != 1 {
-		return "", false
-	}
-	run := fmt.Sprintf("\n[View action run](%s/%s/actions/runs/%s)\n", cfg.ServerURL, cfg.RepoEnv, cfg.RunID)
-	return HopVerdict(cfg, distinct[0], res.Author, res.Head, withoutVerdictLine(res.Text)) + run, true
-}
-
-// withoutVerdictLine drops the review's `Verdict:` line: the comment's HOP header already names the
-// verdict, and the gate reads the line from the review file (`--out`), never from the comment.
-func withoutVerdictLine(review string) string {
-	var kept []string
-	for _, line := range strings.Split(review, "\n") {
-		if !verdictRe.MatchString(strings.TrimRight(line, "\r")) {
-			kept = append(kept, line)
-		}
-	}
-	return strings.TrimRight(strings.Join(kept, "\n"), "\n\t ")
 }
 
 // Run is the top-level command effect: Review then Emit. It returns the process

@@ -19,9 +19,9 @@ func TestEmitWritesOutputsAndBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GITHUB_OUTPUT", ghOut)
-	cfg := Config{OutPath: outPath, PostComment: false}
+	cfg := Config{OutPath: outPath}
 	body := "## Review — BLOCK\n\nfindings\n\nVerdict: BLOCK\n"
-	if err := Emit(context.Background(), cfg, Result{Text: body, Author: "sync-client"}); err != nil {
+	if err := Emit(context.Background(), cfg, Result{Text: body}); err != nil {
 		t.Fatal(err)
 	}
 	// --out holds the body verbatim.
@@ -35,7 +35,7 @@ func TestEmitWritesOutputsAndBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	for _, want := range []string{"success=true", "verdict=BLOCK", "author=sync-client"} {
+	for _, want := range []string{"success=true", "verdict=BLOCK"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("$GITHUB_OUTPUT missing %q: %q", want, s)
 		}
@@ -53,7 +53,7 @@ func TestEmitNoVerdictStillWritesSuccessFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GITHUB_OUTPUT", ghOut)
-	if err := Emit(context.Background(), Config{PostComment: false}, Result{Text: "nothing decisive"}); err != nil {
+	if err := Emit(context.Background(), Config{}, Result{Text: "nothing decisive"}); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(ghOut)
@@ -66,43 +66,10 @@ func TestEmitNoVerdictStillWritesSuccessFalse(t *testing.T) {
 // a REAL error (the workflow reads that file for the verdict), so Run's
 // `if err != nil { return 2, err }` arm is live.
 func TestEmitOutWriteFailureIsFatal(t *testing.T) {
-	cfg := Config{OutPath: "/proc/does-not-exist/review.txt", PostComment: false}
+	cfg := Config{OutPath: "/proc/does-not-exist/review.txt"}
 	t.Setenv("GITHUB_OUTPUT", "")
 	if err := Emit(context.Background(), cfg, Result{Text: "Verdict: PASS\n"}); err == nil {
 		t.Fatal("a failed --out write must be a real error, not a silent continue")
-	}
-}
-
-// TestVerdictComment pins the one comment a review posts: the HOP verdict message — the verb,
-// From: pr-validator, To: the author, Head: the reviewed head — whose body is the review, then
-// the run footer; and no comment when posting is off, no pull request is named, or the review
-// has no single verdict. The post itself is the unchanged postComment, proven live.
-func TestVerdictComment(t *testing.T) {
-	head := strings.Repeat("c", 40)
-	review := "**Security screen:** PASS\n\nVerdict: PASS\n"
-	cfg := Config{Repo: "o/r", PR: 7, PostComment: true, RunID: "99", Provider: "p", Model: "m", ServerURL: "https://github.com", RepoEnv: "o/r"}
-	got, ok := verdictComment(cfg, Result{Text: review, Head: head, Author: "sync-client"})
-	if !ok {
-		t.Fatal("a review with one verdict must post")
-	}
-	want := "## PASS\n\nFrom: pr-validator\nTo: sync-client\nHead: " + head + "\nHarness: charly review\nSession: 99\nModel: p m\nConfidence: documentation reviewed\n\n" +
-		"**Security screen:** PASS\n\n[View action run](https://github.com/o/r/actions/runs/99)\n"
-	if got != want {
-		t.Errorf("the comment states the verdict, the head and the model once each — in the HOP header:\ngot:\n%s\nwant:\n%s", got, want)
-	}
-	for name, c := range map[string]struct {
-		cfg Config
-		res Result
-	}{
-		"posting off":     {Config{Repo: "o/r", PR: 7}, Result{Text: review}},
-		"no pull request": {Config{Repo: "o/r", PostComment: true}, Result{Text: review}},
-		"no repository":   {Config{PR: 7, PostComment: true}, Result{Text: review}},
-		"no verdict":      {cfg, Result{Text: "nothing decisive"}},
-		"two verdicts":    {cfg, Result{Text: "Verdict: PASS\nVerdict: BLOCK\n"}},
-	} {
-		if _, ok := verdictComment(c.cfg, c.res); ok {
-			t.Errorf("%s: no comment may be posted", name)
-		}
 	}
 }
 
@@ -146,7 +113,7 @@ func TestEmitOutputsSurviveALaterWriter(t *testing.T) {
 	}
 	t.Setenv("GITHUB_OUTPUT", ghOut)
 	body := "## Review\n\nVerdict: PASS\n"
-	if err := Emit(context.Background(), Config{}, Result{Text: body, Author: "gate-redesign"}); err != nil {
+	if err := Emit(context.Background(), Config{}, Result{Text: body}); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.OpenFile(ghOut, os.O_APPEND|os.O_WRONLY, 0o644)
@@ -164,7 +131,7 @@ func TestEmitOutputsSurviveALaterWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := parseGHOutput(t, string(raw))
-	want := map[string]string{"author": "gate-redesign", "verdict": "PASS", "success": "true", "review_rc": "0", "response": body}
+	want := map[string]string{"verdict": "PASS", "success": "true", "review_rc": "0", "response": body}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("output %q = %q, want %q", k, got[k], v)
@@ -176,7 +143,7 @@ func TestEmitOutputsSurviveALaterWriter(t *testing.T) {
 // fails is an error of the run, never a silent gap.
 func TestEmitFailsWhenTheOutputFileCannotBeWritten(t *testing.T) {
 	t.Setenv("GITHUB_OUTPUT", filepath.Join(t.TempDir(), "missing-dir", "github_output"))
-	err := Emit(context.Background(), Config{}, Result{Text: "Verdict: PASS\n", Author: "a"})
+	err := Emit(context.Background(), Config{}, Result{Text: "Verdict: PASS\n"})
 	if err == nil || !strings.Contains(err.Error(), "GITHUB_OUTPUT") {
 		t.Fatalf("a failed GITHUB_OUTPUT write must fail Emit naming it, got: %v", err)
 	}

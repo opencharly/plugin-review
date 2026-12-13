@@ -98,7 +98,8 @@ func TestFromEnvReadsEveryKnob(t *testing.T) {
 	t.Setenv("AI_REVIEW_ATTEMPT_TIMEOUT", "120")
 	t.Setenv("AI_REVIEW_CONTEXT_TOKENS", "999")
 	t.Setenv("AI_REVIEW_CONTEXT_MARGIN", "11")
-	t.Setenv("AI_REVIEW_POST_COMMENT", "false")
+	t.Setenv("AI_REVIEW_ISSUES", "o/r#3, o/s#4")
+	t.Setenv("AI_REVIEW_EXCLUDE_COMMENTS", "11,12")
 	t.Setenv("AI_REVIEW_DEBUG", "1")
 	t.Setenv("AI_REVIEW_OUT", "/tmp/o")
 	t.Setenv("PR_NUMBER", "7")
@@ -126,8 +127,11 @@ func TestFromEnvReadsEveryKnob(t *testing.T) {
 	if c.ContextTokens != 999 || c.ContextMarginTokens != 11 {
 		t.Errorf("context knobs not read")
 	}
-	if c.PostComment || !c.Debug || c.OutPath != "/tmp/o" {
-		t.Errorf("effect/debug knobs not read: post=%v debug=%v out=%q", c.PostComment, c.Debug, c.OutPath)
+	if !c.Debug || c.OutPath != "/tmp/o" {
+		t.Errorf("effect/debug knobs not read: debug=%v out=%q", c.Debug, c.OutPath)
+	}
+	if strings.Join(c.Issues, " ") != "o/r#3 o/s#4" || strings.Join(c.ExcludeComments, " ") != "11 12" {
+		t.Errorf("the named threads not read: issues=%q exclude=%q", c.Issues, c.ExcludeComments)
 	}
 	if c.PR != 7 || c.Repo != "o/r" {
 		t.Errorf("identity not read: pr=%d repo=%q", c.PR, c.Repo)
@@ -139,6 +143,15 @@ func TestFromEnvReadsEveryKnob(t *testing.T) {
 func TestValidateRejectsMissingIdentity(t *testing.T) {
 	if err := (Config{}).Validate(); err == nil {
 		t.Error("empty config must be rejected")
+	}
+	if err := (Config{PR: 1, Repo: "o/r", ContextTokens: 1, Issues: []string{"o/r#x"}}).Validate(); err == nil || !strings.Contains(err.Error(), "AI_REVIEW_ISSUES") {
+		t.Errorf("an issue that is not owner/repo#n must fail Validate: %v", err)
+	}
+	if err := (Config{PR: 1, Repo: "o/r", ContextTokens: 1, ExcludeComments: []string{"-3"}}).Validate(); err == nil || !strings.Contains(err.Error(), "AI_REVIEW_EXCLUDE_COMMENTS") {
+		t.Errorf("an exclusion that is not a comment id must fail Validate: %v", err)
+	}
+	if err := (Config{PR: 1, Repo: "o/r", ContextTokens: 1, Issues: []string{"o/r#3"}, ExcludeComments: []string{"7"}}).Validate(); err != nil {
+		t.Errorf("well-formed named threads must validate: %v", err)
 	}
 	if err := (Config{PR: 1, Repo: "nope"}).Validate(); err == nil {
 		t.Error("a repo without owner/ must be rejected")

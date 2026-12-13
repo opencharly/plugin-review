@@ -27,19 +27,23 @@ Before you run `charly review`, change `candy/plugin-review`, or diagnose a verd
 4. **A verdict is diagnosed from its own run's log, never by reviewing again.** With
    `AI_REVIEW_DEBUG=1` the log carries the inputs, the request, the reasoning and the answer;
    a second review is a new sample of a stochastic judge, not evidence about the first.
-5. **A local run never posts.** Set `AI_REVIEW_POST_COMMENT=false` explicitly — an env file that
-   configures the engine may set it true.
+5. **The engine posts nothing.** It writes `--out` and `$GITHUB_OUTPUT`; the gate posts the
+   verdict as HOP's message with the umbrella's HOP tools, so a local run leaves the pull request
+   untouched.
 
 ## The procedure
 
 1. **Configure.** Every knob is an `AI_REVIEW_*` variable (`config.go` reads them; the gate
    forwards the org variables). `AI_REVIEW_PROMPT` replaces the embedded prompt (`prompt.md`)
    — the gate supplies the org rulebook there; `AI_REVIEW_CONTEXT_FILES` names the reference
-   files (the gate supplies `DESIGN.md` and `HOP.md` from the umbrella's `main`).
+   files (the gate supplies `DESIGN.md` and `HOP.md` from the umbrella's `main`);
+   `AI_REVIEW_ISSUES` names the issues whose threads the context carries and
+   `AI_REVIEW_EXCLUDE_COMMENTS` the comment ids it leaves out — the gate reads both from the
+   description and the threads with the umbrella's `scripts/gh/cli.ts parse`.
 2. **Run it on a pull request** (the plugin binary, or `charly review` with the plugin loaded):
 
    ```sh
-   AI_REVIEW_POST_COMMENT=false AI_REVIEW_DEBUG=1 GITHUB_REPOSITORY=<owner>/<repo> PR_NUMBER=<n> \
+   AI_REVIEW_DEBUG=1 GITHUB_REPOSITORY=<owner>/<repo> PR_NUMBER=<n> \
      GITHUB_TOKEN="$(gh auth token)" AI_REVIEW_OUT=review.txt <engine> > review.log 2>&1; echo rc=$?
    ```
 
@@ -47,7 +51,9 @@ Before you run `charly review`, change `candy/plugin-review`, or diagnose a verd
    (an INCONCLUSIVE or an error, named by the log's last line); `rc=2` is two different verdict
    lines.
 3. **Reproduce the gate's run exactly** when you diagnose one: the same `AI_REVIEW_PROMPT` (the
-   org rulebook at the commit the run used), the same references, the same sampling variables.
+   org rulebook at the commit the run used), the same references, the same `AI_REVIEW_ISSUES`
+   and `AI_REVIEW_EXCLUDE_COMMENTS` (the review step's environment in the run log), the same
+   sampling variables.
    The run's `validator-evidence` artifact holds its `review.log` and `manifest.txt` (engine
    tag, model, provider):
 

@@ -9,9 +9,11 @@ plugin-review:
             EMBEDDED (prompt.md); every model-behaviour knob is an AI_REVIEW_* env
             var declared below and consumed by config.go (FromEnv), so an operator
             sets everything from a GitHub Actions variable without a rebuild. A
-            deterministic Verdict: PASS|BLOCK line, ONE PR comment (a HOP
-            PASS/BLOCK message naming the reviewed head), and
-            $GITHUB_OUTPUT compatibility (response/success/verdict/author).
+            deterministic Verdict: PASS|BLOCK line, written to --out and to
+            $GITHUB_OUTPUT (response/success/verdict); the caller posts the
+            verdict. The caller names the issue threads the context carries
+            (AI_REVIEW_ISSUES) and the comments it leaves out
+            (AI_REVIEW_EXCLUDE_COMMENTS).
         plugin:
             providers:
                 - command:review
@@ -48,7 +50,6 @@ plugin-review:
             # comment larger than the budget is kept whole by design (never sliced
             # mid-body). 0 disables the bound.
             AI_REVIEW_CONTEXT_THREAD_MAX_BYTES: "49152"
-            AI_REVIEW_POST_COMMENT: "true"
             AI_REVIEW_DEBUG: "0"
         env_accept:
             - name: AI_REVIEW_PROVIDER
@@ -89,8 +90,10 @@ plugin-review:
               description: "Comma-separated LOCAL reference files read at run time and appended BEFORE the PR body (e.g. the project's DESIGN.md, supplied from main); fail-closed on a missing or empty file."
             - name: AI_REVIEW_PROMPT
               description: "Full review rulebook; REPLACES the generic embedded default (set as an org variable, passed to the runner)."
-            - name: AI_REVIEW_POST_COMMENT
-              description: "Post the review as ONE PR comment (true/false)."
+            - name: AI_REVIEW_ISSUES
+              description: "Comma-separated owner/repo#n: the issues the pull request implements, whose threads the context carries; the caller reads them from the PR description with the umbrella's HOP tools (scripts/gh/cli.ts parse)."
+            - name: AI_REVIEW_EXCLUDE_COMMENTS
+              description: "Comma-separated comment ids the context leaves out: the gate's own notices, named by the caller with the umbrella's HOP tools. The engine posts nothing; the caller posts the verdict."
             - name: AI_REVIEW_DEBUG
               description: "Emit the request trace AND dump the full reasoning."
             - name: AI_REVIEW_SESSION_ID
