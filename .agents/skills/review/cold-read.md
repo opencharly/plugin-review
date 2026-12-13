@@ -5,7 +5,7 @@
 **Must not:** re-run the review to "see what it says now"; conclude from the PR body alone.
 
 ## The gate says `the review produced no Verdict line`
-**Must:** read the `CONTENT … end content` block of that run's `review.log` to see the answer the model wrote; if the run predates that block, reproduce the gate's run locally with the same prompt, references and sampling and `AI_REVIEW_POST_COMMENT=false`.
+**Must:** read the `CONTENT … end content` block of that run's `review.log` to see the answer the model wrote; if the run predates that block, reproduce the gate's run locally with the same prompt, references, named threads and sampling.
 **Must not:** re-run the gate hoping for a verdict; edit the prompt before the answer was read.
 
 ## A review log shows `reasoning=0 bytes` and `usage=… reasoning=12959`
@@ -13,5 +13,5 @@
 **Must not:** raise `AI_REVIEW_MAX_TOKENS`; treat it as the model not reasoning.
 
 ## You run the engine on your laptop against a real pull request
-**Must:** set `AI_REVIEW_POST_COMMENT=false` explicitly, `AI_REVIEW_DEBUG=1`, `GITHUB_REPOSITORY`, `PR_NUMBER`, `GITHUB_TOKEN`; read `rc` and the log's last line.
-**Must not:** rely on the env file's posting setting; read only `review.txt`.
+**Must:** set `AI_REVIEW_DEBUG=1`, `GITHUB_REPOSITORY`, `PR_NUMBER`, `GITHUB_TOKEN`, and the `AI_REVIEW_ISSUES` the description implements; read `rc` and the log's last line.
+**Must not:** expect the engine to post a comment; read only `review.txt`.

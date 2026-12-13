@@ -60,6 +60,6 @@ or
 Verdict: BLOCK
 ```
 
-The engine posts the review under a header that names the verdict and the head, so the review
+The gate posts the review under a header that names the verdict and the head, so the review
 opens with its content and does not restate either. On BLOCK, list each finding under a
 `### Blocks` section, naming the file, the evidence, and the required fix.

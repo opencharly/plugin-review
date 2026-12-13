@@ -3,6 +3,7 @@ package pluginreview
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -41,9 +42,8 @@ type Config struct {
 	// provider's effort word (low | medium | high | max | none). Read with envStr,
 	// so an unset OR empty value yields the declared default and an empty value
 	// OMITS nothing — the org workflow forwards an unset var as "". (Empty IS
-	// meaningful in two readers, deliberately and on OTHER knobs: envBool's "",
-	// e.g. AI_REVIEW_POST_COMMENT, and AI_REVIEW_SESSION_ID, where "" disables
-	// affinity.) Thinking is disabled only by the explicit word `none`: omitting
+	// meaningful on one OTHER knob, deliberately: AI_REVIEW_SESSION_ID, where ""
+	// disables affinity.) Thinking is disabled only by the explicit word `none`: omitting
 	// the field does not disable it (Ollama Cloud then applies its own, unbounded,
 	// default thinking).
 	ReasoningEffort string
@@ -88,8 +88,8 @@ type Config struct {
 	// (AI_REVIEW_CONTEXT_THREAD_MAX_BYTES). The PR body, every changed file's
 	// full patch, and the commits are NEVER bounded — the prompt reviews every
 	// file LINE BY LINE. The thread is the one section that grows without limit
-	// (a long review round trip; the gate's own notices are dropped from it, see
-	// isGateNotice), and on a real PR it measured ~116 KB of a 146 KB context — the size at
+	// (a long review round trip; the comments AI_REVIEW_EXCLUDE_COMMENTS names are dropped
+	// from it), and on a real PR it measured ~116 KB of a 146 KB context — the size at
 	// which the model entered a degenerate repetition collapse and returned no
 	// verdict (see renderCommentThread). 0 disables the bound.
 	ThreadMaxBytes int
@@ -113,11 +113,21 @@ type Config struct {
 	// prompt mechanism: no file path, no append knob.
 	Prompt string
 
+	// ── the threads the caller names ────────────────────────────────────────
+	// Issues are the issues the pull request implements, whose threads the context carries
+	// (AI_REVIEW_ISSUES, comma-separated `owner/repo#n`). The caller reads them from the
+	// description with the umbrella's HOP tools (`scripts/gh/cli.ts parse`): the engine
+	// parses no HOP message itself.
+	Issues []string
+	// ExcludeComments are the ids of the comments the context leaves out
+	// (AI_REVIEW_EXCLUDE_COMMENTS, comma-separated): the gate's own notices, which carry no
+	// review finding, named by the caller with the same tools.
+	ExcludeComments []string
+
 	// ── effects ─────────────────────────────────────────────────────────────
-	// OutPath writes the review body to a file (AI_REVIEW_OUT or --out).
+	// OutPath writes the review body to a file (AI_REVIEW_OUT or --out). The verdict
+	// comment is the caller's: the engine posts nothing.
 	OutPath string
-	// PostComment posts the review as ONE PR comment (AI_REVIEW_POST_COMMENT).
-	PostComment bool
 
 	// ── debug ───────────────────────────────────────────────────────────────
 	// Debug emits the per-request trace AND dumps the full reasoning text
@@ -125,10 +135,7 @@ type Config struct {
 	// the reasoning, and the reasoning is exactly what a runaway diagnosis reads.
 	Debug bool
 
-	// ── runner identity (for the comment footer) ────────────────────────────
-	ServerURL string
-	RepoEnv   string
-	RunID     string
+	// ── session affinity (the engine's x-opencode-session header) ──────────
 	SessionID string
 }
 
@@ -188,11 +195,9 @@ func FromEnv() Config {
 		ContextMarginTokens: envInt("AI_REVIEW_CONTEXT_MARGIN", DefaultContextMargin),
 		ContextFiles:        envList("AI_REVIEW_CONTEXT_FILES"),
 		Prompt:              envStr("AI_REVIEW_PROMPT", embeddedPrompt),
-		PostComment:         envBool("AI_REVIEW_POST_COMMENT", true),
+		Issues:              envList("AI_REVIEW_ISSUES"),
+		ExcludeComments:     envList("AI_REVIEW_EXCLUDE_COMMENTS"),
 		Debug:               envBool("AI_REVIEW_DEBUG", false),
-		ServerURL:           envStr("GITHUB_SERVER_URL", "https://github.com"),
-		RepoEnv:             envStr("GITHUB_REPOSITORY", ""),
-		RunID:               envStr("GITHUB_RUN_ID", ""),
 		SessionID:           sessionID(),
 	}
 	c.MaxCompletionTokens = envInt64Ptr("AI_REVIEW_MAX_COMPLETION_TOKENS")
@@ -241,7 +246,7 @@ func FromEnv() Config {
 	if c.PR == 0 {
 		c.PR = prFromEventPath(envStr("GITHUB_EVENT_PATH", ""))
 	}
-	c.Repo = c.RepoEnv
+	c.Repo = envStr("GITHUB_REPOSITORY", "")
 	c.OutPath = envStr("AI_REVIEW_OUT", "")
 	return c
 }
@@ -258,7 +263,42 @@ func (c Config) Validate() error {
 	if c.ContextTokens <= 0 {
 		return fmt.Errorf("AI_REVIEW_CONTEXT_TOKENS must be positive")
 	}
+	if _, err := issueRefs(c.Issues); err != nil {
+		return err
+	}
+	if _, err := commentIDs(c.ExcludeComments); err != nil {
+		return err
+	}
 	return nil
+}
+
+// issueRefs parses AI_REVIEW_ISSUES: each item is `owner/repo#n`.
+func issueRefs(items []string) ([]IssueRef, error) {
+	var out []IssueRef
+	for _, it := range items {
+		m := issueItemRe.FindStringSubmatch(it)
+		if m == nil {
+			return nil, fmt.Errorf("AI_REVIEW_ISSUES: %q is not owner/repo#n", it)
+		}
+		n, _ := strconv.Atoi(m[2])
+		out = append(out, IssueRef{Repo: m[1], Number: n})
+	}
+	return out, nil
+}
+
+var issueItemRe = regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$`)
+
+// commentIDs parses AI_REVIEW_EXCLUDE_COMMENTS: each item is a comment id.
+func commentIDs(items []string) (map[int]bool, error) {
+	out := map[int]bool{}
+	for _, it := range items {
+		n, err := strconv.Atoi(it)
+		if err != nil || n <= 0 {
+			return nil, fmt.Errorf("AI_REVIEW_EXCLUDE_COMMENTS: %q is not a comment id", it)
+		}
+		out[n] = true
+	}
+	return out, nil
 }
 
 // ---- env helpers (one spelling per type; no scattered os.Getenv) ----

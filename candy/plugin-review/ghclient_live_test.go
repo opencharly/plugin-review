@@ -3,6 +3,7 @@ package pluginreview
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -76,13 +77,12 @@ func TestAssembleLiveCarriesAuthorship(t *testing.T) {
 	t.Logf("PR author=%s comments=%d kinds=%v", c.Meta.Author, len(c.Comments), kinds)
 }
 
-// TestCommentsExcludesGateNoticesLive is the live proof that comments() drops the gate's own
-// notices from REAL threads: opencharly/docs#264 carries the gate's `ASK`s (a round limit, an
-// unarmed landing) and opencharly/action-review#66 its INCONCLUSIVE `RCA`s. comments() must
-// return none, while the RAW PRComments read still contains them (so the assertion is not
-// vacuous: the filter is doing the work, not an empty PR). Live or skip: skipped when no GitHub
-// credential is available, never a mock of the API.
-func TestCommentsExcludesGateNoticesLive(t *testing.T) {
+// TestCommentsDropsTheNamedCommentsLive reads a REAL thread (opencharly/docs#264, which carries
+// the gate's notices among its comments) and names two of its comment ids the way the gate
+// names its own notices (AI_REVIEW_EXCLUDE_COMMENTS): comments() must return neither, and every
+// other comment. Live or skip: skipped when no GitHub credential is available, never a mock of
+// the API.
+func TestCommentsDropsTheNamedCommentsLive(t *testing.T) {
 	if os.Getenv("GH_TOKEN") == "" && os.Getenv("GITHUB_TOKEN") == "" {
 		t.Skip("GH_TOKEN/GITHUB_TOKEN unset — skipping the live GitHub read")
 	}
@@ -91,38 +91,32 @@ func TestCommentsExcludesGateNoticesLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client(): %v", err)
 	}
-	for _, f := range []struct {
-		repo string
-		pr   int
-	}{{"opencharly/docs", 264}, {"opencharly/action-review", 66}} {
-		// The RAW issue comments — the unfiltered source comments() reads.
-		raw, err := cli.PRComments(context.Background(), f.repo, f.pr)
-		if err != nil {
-			t.Fatalf("%s#%d PRComments(): %v", f.repo, f.pr, err)
-		}
-		rawNotices := 0
-		for _, c := range raw {
-			if isGateNotice(c.Body) {
-				rawNotices++
-			}
-		}
-		if rawNotices == 0 {
-			t.Fatalf("fixture PR %s#%d carries no gate notice — the live assertion would be vacuous", f.repo, f.pr)
-		}
-		got, err := gh.comments(context.Background(), f.repo, f.pr)
-		if err != nil {
-			t.Fatalf("%s#%d comments(): %v", f.repo, f.pr, err)
-		}
-		for _, c := range got {
-			if isGateNotice(c.Body) {
-				t.Errorf("%s#%d: comments() returned a gate notice (id=%d): %.80q", f.repo, f.pr, c.ID, c.Body)
-			}
-		}
-		if len(got) >= len(raw) {
-			t.Errorf("%s#%d: comments() returned %d comments, raw has %d — the %d gate notice(s) were not dropped", f.repo, f.pr, len(got), len(raw), rawNotices)
-		}
-		t.Logf("%s#%d: raw issue comments=%d (gate notices=%d), filtered comments()=%d", f.repo, f.pr, len(raw), rawNotices, len(got))
+	const repo, pr = "opencharly/docs", 264
+	raw, err := cli.PRComments(context.Background(), repo, pr)
+	if err != nil {
+		t.Fatalf("%s#%d PRComments(): %v", repo, pr, err)
 	}
+	if len(raw) < 3 {
+		t.Fatalf("fixture PR %s#%d carries %d comments — the live assertion would be vacuous", repo, pr, len(raw))
+	}
+	exclude := map[int]bool{raw[0].ID: true, raw[1].ID: true}
+	all, err := gh.comments(context.Background(), repo, pr, nil)
+	if err != nil {
+		t.Fatalf("%s#%d comments(): %v", repo, pr, err)
+	}
+	got, err := gh.comments(context.Background(), repo, pr, exclude)
+	if err != nil {
+		t.Fatalf("%s#%d comments(exclude): %v", repo, pr, err)
+	}
+	for _, c := range got {
+		if exclude[c.ID] {
+			t.Errorf("%s#%d: comments() returned a named comment (id=%d)", repo, pr, c.ID)
+		}
+	}
+	if len(got) != len(all)-2 {
+		t.Errorf("%s#%d: comments() returned %d of %d comments, want every one but the 2 named", repo, pr, len(got), len(all))
+	}
+	t.Logf("%s#%d: %d comments, %d with two named ids dropped", repo, pr, len(all), len(got))
 }
 
 // TestIssueThreadLive reads a REAL issue thread — opencharly/opencharly#1696, the HOP cutover's
@@ -132,7 +126,7 @@ func TestIssueThreadLive(t *testing.T) {
 	if os.Getenv("GH_TOKEN") == "" && os.Getenv("GITHUB_TOKEN") == "" {
 		t.Skip("GH_TOKEN/GITHUB_TOKEN unset — skipping the live GitHub read")
 	}
-	th, err := newGHClient().issueThread(context.Background(), IssueRef{Repo: "opencharly/opencharly", Number: 1696})
+	th, err := newGHClient().issueThread(context.Background(), IssueRef{Repo: "opencharly/opencharly", Number: 1696}, nil)
 	if err != nil {
 		t.Fatalf("issueThread(): %v", err)
 	}
@@ -140,4 +134,53 @@ func TestIssueThreadLive(t *testing.T) {
 		t.Fatalf("the thread is not whole: title=%q body=%d bytes author=%q comments=%d", th.Title, len(th.Body), th.Author, len(th.Comments))
 	}
 	t.Logf("read %s: %q by @%s, %d bytes, %d comments", th.Ref, th.Title, th.Author, len(th.Body), len(th.Comments))
+}
+
+// TestAssembleLiveReadsOnlyTheNamedThreads is the live proof of the caller's two lists on a REAL
+// pull request (opencharly/opencharly#1828, whose description implements #1819): with
+// AI_REVIEW_ISSUES naming #1819 the context carries that issue's thread, with
+// AI_REVIEW_EXCLUDE_COMMENTS naming a comment the context drops it, and with neither named the
+// engine reads no issue from the description itself. Live or skip: skipped when no GitHub
+// credential is available, never a mock of the API.
+func TestAssembleLiveReadsOnlyTheNamedThreads(t *testing.T) {
+	if os.Getenv("GH_TOKEN") == "" && os.Getenv("GITHUB_TOKEN") == "" {
+		t.Skip("GH_TOKEN/GITHUB_TOKEN unset — skipping the live GitHub read")
+	}
+	base := Config{Repo: "opencharly/opencharly", PR: 1828, ContextTokens: 1 << 20, ContextMarginTokens: 16 << 10}
+	plain, err := assemble(context.Background(), base, newGHClient())
+	if err != nil {
+		t.Fatalf("assemble(): %v", err)
+	}
+	if !strings.Contains(plain.Body, "#1819") {
+		t.Fatalf("fixture description does not name #1819 — the assertion would be vacuous")
+	}
+	if len(plain.Issues) != 0 {
+		t.Errorf("with no AI_REVIEW_ISSUES the engine read %d issue thread(s) from the description", len(plain.Issues))
+	}
+	if len(plain.Comments) == 0 {
+		t.Fatalf("fixture PR carries no comment — the exclusion would be vacuous")
+	}
+	dropped := plain.Comments[0].ID
+	named := base
+	named.Issues = []string{"opencharly/opencharly#1819"}
+	named.ExcludeComments = []string{strconv.Itoa(dropped)}
+	c, err := assemble(context.Background(), named, newGHClient())
+	if err != nil {
+		t.Fatalf("assemble(named): %v", err)
+	}
+	if len(c.Issues) != 1 || c.Issues[0].Ref.String() != "opencharly/opencharly#1819" || c.Issues[0].Err != "" || len(c.Issues[0].Comments) == 0 {
+		t.Fatalf("the named issue thread is not carried whole: %+v", c.Issues)
+	}
+	if !strings.Contains(c.Assembled, `<issue_thread ref="opencharly/opencharly#1819">`) {
+		t.Errorf("the assembled context does not carry the named issue thread")
+	}
+	for _, cm := range c.Comments {
+		if cm.ID == dropped {
+			t.Errorf("the named comment %d is still in the context", dropped)
+		}
+	}
+	if len(c.Comments) != len(plain.Comments)-1 {
+		t.Errorf("comments: %d with one named, %d without", len(c.Comments), len(plain.Comments))
+	}
+	t.Logf("issue thread %s: %d comments; PR comments %d -> %d with id %d named", c.Issues[0].Ref, len(c.Issues[0].Comments), len(plain.Comments), len(c.Comments), dropped)
 }

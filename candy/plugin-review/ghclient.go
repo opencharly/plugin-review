@@ -141,13 +141,13 @@ func (g *ghClient) commits(ctx context.Context, repo string, pr int) ([]Commit, 
 	return out, nil
 }
 
-// filterGateNotices drops the org pr-validator's own notices from a comment
-// slice, keeping every real contribution (comments() says why).
+// withoutComments drops the comments whose ids the caller named (AI_REVIEW_EXCLUDE_COMMENTS),
+// keeping every other contribution (comments() says why).
 // It is pure so a test can assert the exact slice the context assembler receives.
-func filterGateNotices(in []Comment) []Comment {
+func withoutComments(in []Comment, exclude map[int]bool) []Comment {
 	out := in[:0:0] // never mutate the caller's backing array
 	for _, c := range in {
-		if isGateNotice(c.Body) {
+		if exclude[c.ID] {
 			continue
 		}
 		out = append(out, c)
@@ -155,7 +155,7 @@ func filterGateNotices(in []Comment) []Comment {
 	return out
 }
 
-func (g *ghClient) comments(ctx context.Context, repo string, pr int) ([]Comment, error) {
+func (g *ghClient) comments(ctx context.Context, repo string, pr int, exclude map[int]bool) ([]Comment, error) {
 	cli, err := g.client()
 	if err != nil {
 		return nil, err
@@ -185,10 +185,10 @@ func (g *ghClient) comments(ctx context.Context, repo string, pr int) ([]Comment
 	for _, rc := range rcs {
 		out = append(out, Comment{ID: rc.ID, Kind: "review-comment", Author: rc.Author, CreatedAt: rc.CreatedAt, Body: rc.Body})
 	}
-	// EXCLUDE the gate's OWN notices from the next review's context (see
-	// isGateNotice): an `RCA` or `ASK` from `pr-validator` carries NO review
-	// finding — it is the gate reporting a run with no verdict, a round limit or an
-	// unarmed landing. Feeding it back is a feedback loop: each run appends a fresh
+	// EXCLUDE the gate's OWN notices from the next review's context — the comment ids the
+	// caller names (AI_REVIEW_EXCLUDE_COMMENTS), read with the umbrella's HOP tools: an `RCA`
+	// or `ASK` from `pr-validator` carries NO review finding — it is the gate reporting a
+	// run with no verdict, a round limit or an unarmed landing. Feeding it back is a feedback loop: each run appends a fresh
 	// multi-KB notice (the INCONCLUSIVE `RCA`'s <details> Diagnostics tail can be
 	// ~65 KB of a degenerate "Hmm." line), the next run re-ingests all of them, and
 	// the growing thread is itself what drives the model into the decoding
@@ -196,12 +196,12 @@ func (g *ghClient) comments(ctx context.Context, repo string, pr int) ([]Comment
 	// notices keeps the verdicts (`PASS`, `BLOCK`) and every other comment, which
 	// the prompt requires be dispositioned (its "Comments" check); the human still
 	// sees the notices intact on the PR.
-	return filterGateNotices(out), nil
+	return withoutComments(out, exclude), nil
 }
 
 // issueThread reads one issue a pull request implements: its description and every comment,
-// the gate's own notices dropped as on the pull request.
-func (g *ghClient) issueThread(ctx context.Context, ref IssueRef) (IssueThread, error) {
+// the named comments dropped as on the pull request.
+func (g *ghClient) issueThread(ctx context.Context, ref IssueRef, exclude map[int]bool) (IssueThread, error) {
 	t := IssueThread{Ref: ref}
 	cli, err := g.client()
 	if err != nil {
@@ -219,15 +219,6 @@ func (g *ghClient) issueThread(ctx context.Context, ref IssueRef) (IssueThread, 
 	for _, c := range cs {
 		t.Comments = append(t.Comments, Comment{ID: c.ID, Kind: "issue", Author: c.Author, CreatedAt: c.CreatedAt, Body: c.Body})
 	}
-	t.Comments = filterGateNotices(t.Comments)
+	t.Comments = withoutComments(t.Comments, exclude)
 	return t, nil
-}
-
-// postComment posts ONE comment (the review).
-func (g *ghClient) postComment(ctx context.Context, repo string, pr int, body string) error {
-	cli, err := g.client()
-	if err != nil {
-		return err
-	}
-	return cli.PostComment(ctx, repo, pr, body)
 }

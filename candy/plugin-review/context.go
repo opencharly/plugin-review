@@ -57,7 +57,15 @@ type Context struct {
 	Assembled  string // the exact user message sent to the model
 }
 
-// IssueThread is one issue the pull request implements (IssueRefs): its description and every
+// IssueRef names one issue a pull request implements.
+type IssueRef struct {
+	Repo   string
+	Number int
+}
+
+func (r IssueRef) String() string { return fmt.Sprintf("%s#%d", r.Repo, r.Number) }
+
+// IssueThread is one issue the pull request implements (AI_REVIEW_ISSUES): its description and every
 // comment, so the review can read the issue's RCA, SPIKE, PLAN and CLAIM. Err holds the read's
 // failure, rendered in place of the thread, so a missing or unreadable issue is something the
 // review sees and judges, never silently absent.
@@ -128,10 +136,10 @@ type Commit struct {
 // submitted review) or "review-comment" (an inline comment). The prompt requires
 // EVERY comment be considered and dispositioned, so the assembler delivers them
 // all whole — and the author login is what an authorship or sign-off check reads.
-// The ONE exclusion is the gate's own notices (an `RCA` or `ASK` from
-// `pr-validator`): they carry no review finding, and feeding them back is the
-// feedback loop that grows the context into a decoding collapse (see comments()
-// in ghclient.go and isGateNotice in hop.go).
+// The ONE exclusion is the comments the caller names (AI_REVIEW_EXCLUDE_COMMENTS): the
+// gate's own notices, which carry no review finding, and feeding them back is the
+// feedback loop that grows the context into a decoding collapse (see comments() in
+// ghclient.go).
 type Comment struct {
 	ID        int
 	Kind      string
@@ -190,13 +198,21 @@ func assemble(ctx context.Context, cfg Config, gh *ghClient) (*Context, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read commits: %w", err)
 	}
-	comments, err := gh.comments(ctx, repo, cfg.PR)
+	exclude, err := commentIDs(cfg.ExcludeComments)
+	if err != nil {
+		return nil, err
+	}
+	implemented, err := issueRefs(cfg.Issues)
+	if err != nil {
+		return nil, err
+	}
+	comments, err := gh.comments(ctx, repo, cfg.PR, exclude)
 	if err != nil {
 		return nil, fmt.Errorf("read comment thread: %w", err)
 	}
 	var issues []IssueThread
-	for _, ref := range IssueRefs(body, repo) {
-		t, err := gh.issueThread(ctx, ref)
+	for _, ref := range implemented {
+		t, err := gh.issueThread(ctx, ref, exclude)
 		if err != nil {
 			t = IssueThread{Ref: ref, Err: err.Error()}
 		}
