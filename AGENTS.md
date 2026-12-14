@@ -18,7 +18,7 @@ Canonical files:
 - `candy/plugin-review/llm.go` — the single model call.
 - `candy/plugin-review/config.go` — `FromEnv`, the model-behaviour surface.
 - `candy/plugin-review/prompt.md` + `prompt_embed.go` — the embedded rulebook.
-- `.github/workflows/ci.yml` / `release.yml` / `tag-on-merge.yml`.
+- `.github/workflows/release.yml` / `tag-on-merge.yml`.
 - `README.md` — user overview only; never agent guidance.
 
 ## Load these skills first (R0)

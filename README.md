@@ -76,8 +76,7 @@ $ CHARLY_PLUGIN_DIR=~/plugins charly review --self-test
   model-behaviour `var:`/`env_accept`/`secret_accept` surface **and** the
   `review-skill` `skill:` entity live in the candy manifest
   `candy/plugin-review/charly.yml`.
-- `.github/workflows/ci.yml` + `.github/workflows/release.yml` +
-  `.github/workflows/tag-on-merge.yml`.
+- `.github/workflows/release.yml` + `.github/workflows/tag-on-merge.yml`.
 
 ## Related
 
