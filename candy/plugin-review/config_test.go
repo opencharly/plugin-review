@@ -1,11 +1,9 @@
 package pluginreview
 
 import (
-	"fmt"
 	"os"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -100,85 +98,39 @@ func diff(a, b map[string]bool) []string {
 	return out
 }
 
-// TestModelDefaultsMatchCharlyYML pins the SHIPPED model-behaviour defaults to a
-// single value set across both surfaces: config.go's constants (used when charly
-// invokes the plugin with a bare environment) and charly.yml's var: block (used
-// when charly materializes the candy's declared defaults). A change to one
-// without the other would silently ship two different best-known configurations.
-func TestModelDefaultsMatchCharlyYML(t *testing.T) {
+// TestCandyDeclaresNoDefaults pins that charly.yml has no var: block: the engine
+// ships no defaults, so a declared one would silently reach a provider that never
+// configured it. Required settings are env_require entries.
+func TestCandyDeclaresNoDefaults(t *testing.T) {
 	b, err := os.ReadFile("charly.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := string(b)
-	declared := map[string]string{}
-	inVar := false
-	for _, line := range strings.Split(src, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "var:") {
-			inVar = true
-			continue
-		}
-		if inVar && strings.HasPrefix(strings.TrimSpace(line), "env_accept:") {
-			break
-		}
-		if !inVar {
-			continue
-		}
-		re := regexp.MustCompile(`^\s+([A-Z][A-Z0-9_]+):\s*"?([^"\s]+)"?\s*$`)
-		if m := re.FindStringSubmatch(line); m != nil {
-			declared[m[1]] = m[2]
-		}
-	}
-	wantFloat := map[string]float64{
-		"AI_REVIEW_TEMPERATURE":       reviewTemperature,
-		"AI_REVIEW_TOP_P":             reviewTopP,
-		"AI_REVIEW_FREQUENCY_PENALTY": defaultFrequencyPenalty,
-		"AI_REVIEW_PRESENCE_PENALTY":  defaultPresencePenalty,
-	}
-	for k, v := range wantFloat {
-		got, ok := declared[k]
-		if !ok {
-			t.Errorf("charly.yml var:%s missing — the shipped default must match config.go (%g)", k, v)
-			continue
-		}
-		f, err := strconv.ParseFloat(got, 64)
-		if err != nil || f != v {
-			t.Errorf("charly.yml var:%s = %q, want %g — the shipped default must match config.go", k, got, v)
-		}
-	}
-	wantStr := map[string]string{
-		"AI_REVIEW_REASONING_EFFORT":      DefaultReasoningEffort,
-		"AI_REVIEW_MAX_TOKENS":            fmt.Sprintf("%d", DefaultMaxTokens),
-		"AI_REVIEW_MAX_COMPLETION_TOKENS": fmt.Sprintf("%d", DefaultMaxCompletionTokens),
-	}
-	for k, v := range wantStr {
-		if got, ok := declared[k]; !ok || got != v {
-			t.Errorf("charly.yml var:%s = %q (present=%v), want %q — the shipped default must match config.go", k, got, ok, v)
-		}
+	if regexp.MustCompile(`(?m)^\s+var:\s*$`).Match(b) {
+		t.Error("charly.yml declares a var: block — the engine ships no defaults; required settings are env_require")
 	}
 }
 
-// TestFromEnvMaxCompletionTokensDefault pins the FromEnv APPLICATION of the shipped
-// answer-only budget: with AI_REVIEW_MAX_COMPLETION_TOKENS unset, FromEnv must set
-// *MaxCompletionTokens to DefaultMaxCompletionTokens (NOT leave it nil — the
-// pre-default behaviour); with it set, the env value wins (0 disables). This fails
-// without the FromEnv default branch: it would return nil for the unset case.
-func TestFromEnvMaxCompletionTokensDefault(t *testing.T) {
-	t.Setenv("AI_REVIEW_MAX_COMPLETION_TOKENS", "")
-	if err := os.Unsetenv("AI_REVIEW_MAX_COMPLETION_TOKENS"); err != nil {
-		t.Fatal(err)
+// TestFromEnvSendsOnlyWhatIsSet pins the FromEnv application: with every request
+// parameter variable unset, nothing is resolved; with one set, exactly it is.
+func TestFromEnvSendsOnlyWhatIsSet(t *testing.T) {
+	for _, k := range []string{"AI_REVIEW_TEMPERATURE", "AI_REVIEW_TOP_P", "AI_REVIEW_FREQUENCY_PENALTY",
+		"AI_REVIEW_PRESENCE_PENALTY", "AI_REVIEW_REASONING_EFFORT", "AI_REVIEW_MAX_TOKENS",
+		"AI_REVIEW_MAX_COMPLETION_TOKENS", "AI_REVIEW_SEED"} {
+		t.Setenv(k, "")
+		if err := os.Unsetenv(k); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c := FromEnv()
-	if c.MaxCompletionTokens == nil {
-		t.Fatal("FromEnv left MaxCompletionTokens nil with the env unset — the shipped default did not apply")
-	}
-	if *c.MaxCompletionTokens != DefaultMaxCompletionTokens {
-		t.Errorf("FromEnv unset: *MaxCompletionTokens = %d, want %d", *c.MaxCompletionTokens, DefaultMaxCompletionTokens)
+	if c.Temperature != nil || c.TopP != nil || c.FrequencyPenalty != nil || c.PresencePenalty != nil ||
+		c.MaxCompletionTokens != nil || c.Seed != nil || c.ReasoningEffort != "" || c.MaxTokens != 0 {
+		t.Errorf("unset environment resolved a request parameter: %+v", c)
 	}
 	t.Setenv("AI_REVIEW_MAX_COMPLETION_TOKENS", "12345")
 	c = FromEnv()
 	if c.MaxCompletionTokens == nil || *c.MaxCompletionTokens != 12345 {
-		t.Errorf("FromEnv set: *MaxCompletionTokens = %v, want 12345 (the env override wins)", c.MaxCompletionTokens)
+		t.Errorf("set: *MaxCompletionTokens = %v, want 12345", c.MaxCompletionTokens)
 	}
 }
 

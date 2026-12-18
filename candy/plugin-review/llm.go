@@ -28,7 +28,7 @@ func llmkitConfig(cfg Config) llmkit.Config {
 		// failed generation is terminal and classified).
 		MaxRetries: 0,
 		Params: spec.LLMParams{
-			Temperature: temperatureOrDefault(cfg.Temperature),
+			Temperature: cfg.Temperature,
 			Top_p:       cfg.TopP,
 			Seed:        cfg.Seed,
 		},
@@ -60,16 +60,6 @@ func llmkitConfig(cfg Config) llmkit.Config {
 	}
 	c.Headers = headers
 	return c.Normalize()
-}
-
-// temperatureOrDefault returns the configured temperature, or the review default
-// when unset (an explicit AI_REVIEW_TEMPERATURE always wins, including 0).
-func temperatureOrDefault(t *float64) *float64 {
-	if t != nil {
-		return t
-	}
-	def := reviewTemperature
-	return &def
 }
 
 // sessionID resolves the session-affinity header value:

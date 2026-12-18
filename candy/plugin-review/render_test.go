@@ -138,26 +138,53 @@ func TestFromEnvReadsEveryKnob(t *testing.T) {
 	}
 }
 
+// validConfig is a Config with every required setting named, as the environment
+// supplies them.
+func validConfig() Config {
+	return Config{PR: 1, Repo: "o/r", Model: "m", BaseURL: "http://x", Prompt: "rulebook"}
+}
+
 // TestValidateRejectsMissingIdentity pins that a misconfigured run fails BEFORE
-// any network call.
+// any network call, naming every required setting that is unset.
 func TestValidateRejectsMissingIdentity(t *testing.T) {
 	if err := (Config{}).Validate(); err == nil {
 		t.Error("empty config must be rejected")
 	}
-	if err := (Config{PR: 1, Repo: "o/r", ContextTokens: 1, Issues: []string{"o/r#x"}}).Validate(); err == nil || !strings.Contains(err.Error(), "AI_REVIEW_ISSUES") {
+	c := validConfig()
+	c.Issues = []string{"o/r#x"}
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "AI_REVIEW_ISSUES") {
 		t.Errorf("an issue that is not owner/repo#n must fail Validate: %v", err)
 	}
-	if err := (Config{PR: 1, Repo: "o/r", ContextTokens: 1, ExcludeComments: []string{"-3"}}).Validate(); err == nil || !strings.Contains(err.Error(), "AI_REVIEW_EXCLUDE_COMMENTS") {
+	c = validConfig()
+	c.ExcludeComments = []string{"-3"}
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "AI_REVIEW_EXCLUDE_COMMENTS") {
 		t.Errorf("an exclusion that is not a comment id must fail Validate: %v", err)
 	}
-	if err := (Config{PR: 1, Repo: "o/r", ContextTokens: 1, Issues: []string{"o/r#3"}, ExcludeComments: []string{"7"}}).Validate(); err != nil {
+	c = validConfig()
+	c.Issues, c.ExcludeComments = []string{"o/r#3"}, []string{"7"}
+	if err := c.Validate(); err != nil {
 		t.Errorf("well-formed named threads must validate: %v", err)
 	}
-	if err := (Config{PR: 1, Repo: "nope"}).Validate(); err == nil {
+	c = validConfig()
+	c.Repo = "nope"
+	if err := c.Validate(); err == nil {
 		t.Error("a repo without owner/ must be rejected")
 	}
-	if err := (Config{PR: 1, Repo: "o/r", ContextTokens: 10, MaxTokens: 1}).Validate(); err != nil {
-		t.Errorf("a valid config must pass: %v", err)
+	// A local Ollama needs only the model, the endpoint and the rulebook: no API
+	// key, provider label, timeouts or context limits.
+	if err := validConfig().Validate(); err != nil {
+		t.Errorf("model + endpoint + rulebook alone must pass: %v", err)
+	}
+	// Each required setting is refused by name when it is the one missing.
+	for name, mutate := range map[string]func(*Config){
+		"AI_REVIEW_MODEL": func(c *Config) { c.Model = "" }, "AI_REVIEW_BASE_URL": func(c *Config) { c.BaseURL = "" },
+		"AI_REVIEW_PROMPT": func(c *Config) { c.Prompt = "" },
+	} {
+		c := validConfig()
+		mutate(&c)
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s unset must fail Validate naming it: %v", name, err)
+		}
 	}
 }
 
@@ -210,35 +237,32 @@ func TestPRFromEventPathReadsPullRequestNumber(t *testing.T) {
 }
 
 // TestConfigInvalidEnvFallsBack is the carried-forward regression: a malformed or
-// non-positive env value must fall back to the default, never set a zero/garbage
-// value that would break the run.
+// non-positive env value resolves to unset, never to a zero/garbage value that
+// would break the run.
 func TestConfigInvalidEnvFallsBack(t *testing.T) {
 	t.Setenv("AI_REVIEW_MAX_TOKENS", "-5")
-	// The org workflow forwards an unset var as "" — it must mean the declared
-	// default, never "send no reasoning_effort" (plugin-review#36).
+	// The org workflow forwards an unset var as "" — it must mean "send no
+	// reasoning_effort".
 	t.Setenv("AI_REVIEW_REASONING_EFFORT", "")
 	t.Setenv("AI_REVIEW_CONTEXT_TOKENS", "abc")
 	t.Setenv("PR_NUMBER", "0")
 	c := FromEnv()
-	if c.MaxTokens != DefaultMaxTokens {
-		t.Errorf("non-positive AI_REVIEW_MAX_TOKENS must fall back to %d, got %d", DefaultMaxTokens, c.MaxTokens)
+	if c.MaxTokens != 0 {
+		t.Errorf("non-positive AI_REVIEW_MAX_TOKENS must resolve to unset (0), got %d", c.MaxTokens)
 	}
-	if c.ContextTokens != DefaultContextTokens {
-		t.Errorf("invalid AI_REVIEW_CONTEXT_TOKENS must fall back to %d, got %d", DefaultContextTokens, c.ContextTokens)
+	if c.ContextTokens != 0 {
+		t.Errorf("invalid AI_REVIEW_CONTEXT_TOKENS must resolve to unset (0), got %d", c.ContextTokens)
 	}
-	if c.ReasoningEffort != DefaultReasoningEffort {
-		t.Errorf("empty AI_REVIEW_REASONING_EFFORT must fall back to %q, got %q", DefaultReasoningEffort, c.ReasoningEffort)
+	if c.ReasoningEffort != "" {
+		t.Errorf("empty AI_REVIEW_REASONING_EFFORT must omit the field, got %q", c.ReasoningEffort)
 	}
 }
 
-// TestOfficialSamplingDefaults pins the model vendor's official recommended
-// sampling for deepseek-v4.1-flash and the ROOT FIX for the engine's
-// degenerate-repetition collapse: temperature=1.0, top_p=0.95. At the old
-// near-greedy 0.2 the model repeated one token ("Hmm.") tens of thousands of
-// times and returned no answer; the official values yield a verdict (measured A/B
-// on the same PR). Explicit overrides must win; the frequency/presence penalties
-// default to the measured-best guard values and are likewise overridable.
-func TestOfficialSamplingDefaults(t *testing.T) {
+// TestNoSamplingDefaults pins that no sampling parameter has an engine
+// default: temperature, top_p and both penalties are nil unless the environment
+// sets them, so a provider that rejects one is served by leaving it unset.
+// Explicit overrides must win.
+func TestNoSamplingDefaults(t *testing.T) {
 	if err := os.Unsetenv("AI_REVIEW_TEMPERATURE"); err != nil {
 		t.Fatal(err)
 	}
@@ -252,17 +276,8 @@ func TestOfficialSamplingDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := FromEnv()
-	if got := temperatureOrDefault(c.Temperature); got == nil || *got != 1.0 {
-		t.Errorf("temperature default = %v, want 1.0 (the vendor's value)", got)
-	}
-	if c.TopP == nil || *c.TopP != 0.95 {
-		t.Errorf("top_p default = %v, want 0.95 (the vendor's value)", c.TopP)
-	}
-	if c.FrequencyPenalty == nil || *c.FrequencyPenalty != defaultFrequencyPenalty {
-		t.Errorf("frequency penalty default = %v, want %v (measured-best guard)", c.FrequencyPenalty, defaultFrequencyPenalty)
-	}
-	if c.PresencePenalty == nil || *c.PresencePenalty != defaultPresencePenalty {
-		t.Errorf("presence penalty default = %v, want %v (measured-best guard)", c.PresencePenalty, defaultPresencePenalty)
+	if c.Temperature != nil || c.TopP != nil || c.FrequencyPenalty != nil || c.PresencePenalty != nil {
+		t.Errorf("top_p/penalties default = %v/%v/%v, want nil: a provider that rejects them must be served with them unset", c.TopP, c.FrequencyPenalty, c.PresencePenalty)
 	}
 	t.Setenv("AI_REVIEW_TEMPERATURE", "0.3")
 	t.Setenv("AI_REVIEW_TOP_P", "0.8")
@@ -278,12 +293,11 @@ func TestOfficialSamplingDefaults(t *testing.T) {
 }
 
 // TestSamplingTrace pins the debug request trace: it must render the RESOLVED
-// sampling (so a bare-environment run proves the defaults applied), and must
-// print a pointer knob that is genuinely nil — only a bare Config{} leaves
-// TopP/FrequencyPenalty/PresencePenalty nil; FromEnv defaults all three — as
-// "nil" rather than the default, so "unset" is distinguishable from an explicit
-// zero. Temperature always resolves, so it never prints nil. Fails without
-// samplingTrace.
+// sampling (so a bare-environment run proves what resolved), and must print a
+// pointer knob that is nil — TopP/FrequencyPenalty/PresencePenalty are nil unless
+// the environment sets them — as "nil" rather than a value, so "unset" is
+// distinguishable from an explicit zero. Temperature is nil too, and prints nil,
+// unless AI_REVIEW_TEMPERATURE is set. Fails without samplingTrace.
 func TestSamplingTrace(t *testing.T) {
 	t.Setenv("AI_REVIEW_PROVIDER", "p")
 	t.Setenv("AI_REVIEW_MODEL", "m")
@@ -301,17 +315,17 @@ func TestSamplingTrace(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := samplingTrace(FromEnv())
-	want := "sampling=(temperature=1 top_p=0.95 frequency_penalty=0.5 presence_penalty=1)"
+	want := "sampling=(temperature=nil top_p=nil frequency_penalty=nil presence_penalty=nil)"
 	if got != want {
 		t.Errorf("samplingTrace defaults = %q, want %q", got, want)
 	}
-	// An explicitly-nil penalty set (no defaults applied) must show "nil", and a
-	// nil temperature must show the resolved default, not nil.
+	// A bare Config (nothing set) shows every sampling knob as "nil", temperature
+	// included.
 	bare := Config{}
 	if s := samplingTrace(bare); !strings.Contains(s, "frequency_penalty=nil") {
 		t.Errorf("samplingTrace(nil penalties) = %q, want frequency_penalty=nil", s)
-	} else if !strings.Contains(s, "temperature=1") {
-		t.Errorf("samplingTrace(nil temperature) = %q, want the resolved default temperature=1", s)
+	} else if !strings.Contains(s, "temperature=nil") {
+		t.Errorf("samplingTrace(nil temperature) = %q, want temperature=nil", s)
 	}
 }
 
@@ -353,7 +367,7 @@ func TestRenderCarriesAuthorshipAndEveryCommentKind(t *testing.T) {
 // renders every 4 KB body).
 func TestRenderThreadBoundKeepsNewestAndSummarisesOmission(t *testing.T) {
 	// 40 comments of ~4 KB each ≈ 160 KB total, the measured thread size that
-	// drove the collapse; the budget is the shipped 48 KiB.
+	// drove the collapse; the budget is 48 KiB.
 	const n, bodyBytes = 40, 4096
 	comments := make([]Comment, n)
 	for i := range comments {
@@ -370,7 +384,7 @@ func TestRenderThreadBoundKeepsNewestAndSummarisesOmission(t *testing.T) {
 		Commits:  []Commit{{SHA: "0123456789abcdef", Message: "msg"}},
 		Comments: comments,
 	}
-	cfg := Config{Repo: "o/r", PR: 42, ThreadMaxBytes: DefaultThreadMaxBytes}
+	cfg := Config{Repo: "o/r", PR: 42, ThreadMaxBytes: 48 << 10}
 	got := render(c, cfg)
 
 	// (c) every non-comment section is intact — the review must still see every line.
@@ -405,8 +419,8 @@ func TestRenderThreadBoundKeepsNewestAndSummarisesOmission(t *testing.T) {
 	// non-comment sections — the thread can never be dominated by an unbounded run
 	// of older comments (a single newest comment larger than the budget is kept
 	// whole by design, never sliced mid-body).
-	if int64(len(got)) > int64(DefaultThreadMaxBytes)+int64(len(bigPatch))+8192 {
-		t.Errorf("bounded output %d B exceeds budget %d + patches %d + slack", len(got), DefaultThreadMaxBytes, len(bigPatch))
+	if int64(len(got)) > int64(48<<10)+int64(len(bigPatch))+8192 {
+		t.Errorf("bounded output %d B exceeds budget %d + patches %d + slack", len(got), (48 << 10), len(bigPatch))
 	}
 	// (d3) the oldest comment is omitted. Its exact header is the unambiguous
 	// marker: the bodies are "xxx… body-N", so no substring check on the body can
@@ -427,7 +441,7 @@ func TestRenderThreadSmallUnchanged(t *testing.T) {
 		{ID: 2, Kind: "review:APPROVED", Author: "u2", CreatedAt: "t2", Body: "small two"},
 	}
 	base := &Context{Meta: PRMeta{Title: "T", HeadSHA: "h"}, Body: "b", Comments: comments}
-	bounded := render(base, Config{Repo: "o/r", PR: 3, ThreadMaxBytes: DefaultThreadMaxBytes})
+	bounded := render(base, Config{Repo: "o/r", PR: 3, ThreadMaxBytes: 48 << 10})
 	unbounded := render(base, Config{Repo: "o/r", PR: 3})
 	if bounded != unbounded {
 		t.Errorf("a thread under the budget must be unchanged:\n bounded=%.300s\nunbounded=%.300s", bounded, unbounded)
@@ -469,8 +483,8 @@ func TestFromEnvReadsThreadBound(t *testing.T) {
 	if err := os.Unsetenv("AI_REVIEW_CONTEXT_THREAD_MAX_BYTES"); err != nil {
 		t.Fatal(err)
 	}
-	if got := FromEnv().ThreadMaxBytes; got != DefaultThreadMaxBytes {
-		t.Errorf("default ThreadMaxBytes = %d, want %d", got, DefaultThreadMaxBytes)
+	if got := FromEnv().ThreadMaxBytes; got != 0 {
+		t.Errorf("unset ThreadMaxBytes = %d, want 0 (unbounded)", got)
 	}
 	t.Setenv("AI_REVIEW_CONTEXT_THREAD_MAX_BYTES", "0")
 	if got := FromEnv().ThreadMaxBytes; got != 0 {

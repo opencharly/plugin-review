@@ -11,8 +11,12 @@ deterministic **`Verdict: PASS|BLOCK`** final line, one PR comment — a HOP
 
 A review is a pure function of `(rulebook, complete PR, model)`: all input is
 read **once** and sent **once**, so there is nothing for the model to fetch and
-no tool loop. The prompt is **embedded** in the binary (`prompt.md`) — no external
-file is read at run time, so a run cannot be redirected by an environment path.
+no tool loop. The engine has **no defaults**: only the model (`AI_REVIEW_MODEL`), the
+endpoint (`AI_REVIEW_BASE_URL`) and the rulebook (`AI_REVIEW_PROMPT`) are required
+(`env_require`); a missing one is refused by name before any network call. The API key,
+the provider label, the timeouts and the context limits are optional, so a local Ollama
+needs only those three, and every request parameter (temperature, `top_p`, penalties,
+reasoning effort, token caps, seed) is sent only when its variable is set.
 Every model-behaviour knob is an `AI_REVIEW_*` env var, declared in `charly.yml`
 (`env_accept`) and consumed in `config.go`; a test asserts the declaration list
 equals the env the engine reads, so a knob cannot silently drift. The fail-closed
@@ -69,8 +73,7 @@ $ CHARLY_PLUGIN_DIR=~/plugins charly review --self-test
 
 - `candy/plugin-review/` — the plugin module: `review.go` (the one-path engine),
   `context.go` (the complete-context assembly), `llm.go` (the one model call),
-  `config.go` (`FromEnv`), `ghclient.go` (the PR reads), `prompt.md` +
-  `prompt_embed.go` (the embedded rulebook), `schema/review.cue`,
+  `config.go` (`FromEnv`), `ghclient.go` (the PR reads), `schema/review.cue`,
   `cmd/serve/main.go`.
 - `charly.yml` — the root project manifest (`discover: candy` only); the
   model-behaviour `var:`/`env_accept`/`secret_accept` surface **and** the
