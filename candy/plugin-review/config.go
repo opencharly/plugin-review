@@ -263,8 +263,8 @@ func envStr(name string) string {
 }
 
 // envInt reads a POSITIVE int; a missing, unparsable or non-positive value is 0
-// (unset): a count has no meaningful <=0 value, and Validate refuses an unset
-// required one.
+// (unset): a count has no meaningful <=0 value. Its callers' settings are optional,
+// so an unset one is not refused.
 func envInt(name string) int {
 	if v, ok := os.LookupEnv(name); ok {
 		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {

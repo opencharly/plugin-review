@@ -33,7 +33,10 @@ Before you run `charly review`, change `candy/plugin-review`, or diagnose a verd
 
 ## The procedure
 
-1. **Configure.** Every knob is an `AI_REVIEW_*` variable (`config.go` reads them; the gate
+1. **Configure.** The engine ships no defaults: only `AI_REVIEW_MODEL`, `AI_REVIEW_BASE_URL` and
+   `AI_REVIEW_PROMPT` are required, and a request parameter (temperature, `top_p`, penalties,
+   reasoning effort, token caps, seed) is sent only when its variable is set — so a provider that
+   rejects one is served by leaving it unset, and a local Ollama needs no key. Every knob is an `AI_REVIEW_*` variable (`config.go` reads them; the gate
    forwards the org variables). `AI_REVIEW_PROMPT` is the rulebook (required; nothing is embedded)
    — the gate supplies the org rulebook there; `AI_REVIEW_CONTEXT_FILES` names the reference
    files (the gate supplies `DESIGN.md` and `HOP.md` from the umbrella's `main`);
