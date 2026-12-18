@@ -98,7 +98,7 @@ plugin-review:
               key: charly/api-key/ai-review
         plan:
             - # ADE check: the plugin ships a buildable module (go.mod + provider).
-              check: the review plugin ships a buildable Go module (go.mod + provider main) 
+              check: the review plugin ships a buildable Go module (go.mod + provider main)
               id: plugin-review-module-present
               context:
                 - build

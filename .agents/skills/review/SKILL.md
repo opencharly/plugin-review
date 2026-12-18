@@ -33,16 +33,23 @@ Before you run `charly review`, change `candy/plugin-review`, or diagnose a verd
 
 ## The procedure
 
-1. **Configure.** The engine ships no defaults: only `AI_REVIEW_MODEL`, `AI_REVIEW_BASE_URL` and
-   `AI_REVIEW_PROMPT` are required, and a request parameter (temperature, `top_p`, penalties,
-   reasoning effort, token caps, seed) is sent only when its variable is set — so a provider that
-   rejects one is served by leaving it unset, and a local Ollama needs no key. Every knob is an `AI_REVIEW_*` variable (`config.go` reads them; the gate
-   forwards the org variables). `AI_REVIEW_PROMPT` is the rulebook (required; nothing is embedded)
-   — the gate supplies the org rulebook there; `AI_REVIEW_CONTEXT_FILES` names the reference
-   files (the gate supplies `DESIGN.md` and `HOP.md` from the umbrella's `main`);
-   `AI_REVIEW_ISSUES` names the issues whose threads the context carries and
-   `AI_REVIEW_EXCLUDE_COMMENTS` the comment ids it leaves out — the gate reads both from the
-   description and the threads with the umbrella's `scripts/gh/cli.ts parse`.
+1. **Configure.** The engine ships no defaults. Only `AI_REVIEW_MODEL`, `AI_REVIEW_BASE_URL`
+   and `AI_REVIEW_PROMPT` are required. A request parameter (temperature, `top_p`, penalties,
+   reasoning effort, token caps, seed) is sent only when its variable is set, so a provider that
+   rejects one is served by leaving it unset, and a local Ollama needs no key. The optional
+   variables are `AI_REVIEW_TEMPERATURE`, `AI_REVIEW_TOP_P`, `AI_REVIEW_FREQUENCY_PENALTY`,
+   `AI_REVIEW_PRESENCE_PENALTY`, `AI_REVIEW_REASONING_EFFORT`, `AI_REVIEW_MAX_TOKENS`,
+   `AI_REVIEW_MAX_COMPLETION_TOKENS` and `AI_REVIEW_SEED`.
+   Every knob is an `AI_REVIEW_*` variable: `config.go` reads them, and the gate forwards the
+   org variables.
+   - `AI_REVIEW_PROMPT` holds the rulebook's text, not a path (required; nothing is embedded).
+     The gate supplies the org rulebook there; outside the gate, set it from a file with
+     `AI_REVIEW_PROMPT="$(cat rulebook.md)"`.
+   - `AI_REVIEW_CONTEXT_FILES` names the reference files. The gate supplies `DESIGN.md` and
+     `HOP.md` from the umbrella's `main`.
+   - `AI_REVIEW_ISSUES` names the issues whose threads the context carries, and
+     `AI_REVIEW_EXCLUDE_COMMENTS` the comment ids it leaves out. The gate reads both from the
+     description and the threads with the umbrella's `scripts/gh/cli.ts parse`.
 2. **Run it on a pull request** (the plugin binary, or `charly review` with the plugin loaded):
 
    ```sh
