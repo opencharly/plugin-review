@@ -232,6 +232,9 @@ func realBudgetCheck(cfg Config, promptTokens int) error {
 }
 
 func budgetError(cfg Config, inputTokens int) error {
+	if cfg.ContextTokens <= 0 {
+		return nil // no AI_REVIEW_CONTEXT_TOKENS: the model's window is unknown, so there is no guard
+	}
 	used := inputTokens + int(cfg.MaxTokens) + cfg.ContextMarginTokens
 	if used > cfg.ContextTokens {
 		return fmt.Errorf("inconclusive: PR too large to review in one context — the input is ~%d tokens and the output reserve is %d, exceeding the %d-token window (margin %d). This is NOT a review verdict; split the PR into smaller PRs, or raise AI_REVIEW_CONTEXT_TOKENS if the model's window is larger",
@@ -325,15 +328,12 @@ func f64(p *float64) any {
 }
 
 // samplingTrace renders the RESOLVED sampling the request will carry, so a debug
-// run shows exactly which values the engine sent (a bare-environment run proves
-// the FromEnv defaults resolved). Temperature always prints its resolved value
-// (temperatureOrDefault never yields nil). A pointer knob that is genuinely nil —
-// only a bare Config{} leaves TopP/FrequencyPenalty/PresencePenalty nil, never
-// FromEnv, which defaults all three — prints as "nil", never as a default, so
-// "unset" stays distinguishable from an explicit zero.
+// run shows exactly which values the engine sent. A knob that is nil — every
+// sampling knob is nil unless the environment sets it — prints as "nil", never as
+// a value, so "unset" stays distinguishable from an explicit zero.
 func samplingTrace(cfg Config) string {
 	return fmt.Sprintf("sampling=(temperature=%v top_p=%v frequency_penalty=%v presence_penalty=%v)",
-		f64(temperatureOrDefault(cfg.Temperature)), f64(cfg.TopP), f64(cfg.FrequencyPenalty), f64(cfg.PresencePenalty))
+		f64(cfg.Temperature), f64(cfg.TopP), f64(cfg.FrequencyPenalty), f64(cfg.PresencePenalty))
 }
 
 func isWholeRequestDeadline(err error) bool {

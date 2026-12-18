@@ -17,7 +17,6 @@ Canonical files:
 - `candy/plugin-review/context.go` — the complete-PR-context assembly.
 - `candy/plugin-review/llm.go` — the single model call.
 - `candy/plugin-review/config.go` — `FromEnv`, the model-behaviour surface.
-- `candy/plugin-review/prompt.md` + `prompt_embed.go` — the embedded rulebook.
 - `.github/workflows/release.yml` / `tag-on-merge.yml`.
 - `README.md` — user overview only; never agent guidance.
 
@@ -54,8 +53,9 @@ Canonical files:
   cannot silently fail to reach the engine.
 - The `skill:` entity is the corpus source for `/charly-review:review`; a change
   to the engine surface belongs in BOTH the candy and the skill body.
-- The prompt is **embedded** (`prompt.md` via `go:embed`); there is no runtime
-  prompt path for a PR or the environment to redirect.
+- The engine ships **no defaults** and embeds no prompt: every setting, the rulebook
+  included, comes from the environment, a missing required one is refused by name, and a
+  request parameter is sent only when its variable is set.
 
 ## Landing
 

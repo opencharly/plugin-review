@@ -61,16 +61,6 @@ func TestLLMConfigMapping(t *testing.T) {
 	}
 }
 
-func TestTemperatureDefault(t *testing.T) {
-	if got := temperatureOrDefault(nil); got == nil || *got != reviewTemperature {
-		t.Errorf("default temperature = %v, want %v", got, reviewTemperature)
-	}
-	zero := 0.0
-	if got := temperatureOrDefault(&zero); got == nil || *got != 0 {
-		t.Errorf("explicit 0 must win over the default")
-	}
-}
-
 func TestSessionIDPinnedAndDisabled(t *testing.T) {
 	t.Setenv("AI_REVIEW_SESSION_ID", "pinned-id")
 	if got := sessionID(); got != "pinned-id" {

@@ -34,7 +34,7 @@ Before you run `charly review`, change `candy/plugin-review`, or diagnose a verd
 ## The procedure
 
 1. **Configure.** Every knob is an `AI_REVIEW_*` variable (`config.go` reads them; the gate
-   forwards the org variables). `AI_REVIEW_PROMPT` replaces the embedded prompt (`prompt.md`)
+   forwards the org variables). `AI_REVIEW_PROMPT` is the rulebook (required; nothing is embedded)
    — the gate supplies the org rulebook there; `AI_REVIEW_CONTEXT_FILES` names the reference
    files (the gate supplies `DESIGN.md` and `HOP.md` from the umbrella's `main`);
    `AI_REVIEW_ISSUES` names the issues whose threads the context carries and

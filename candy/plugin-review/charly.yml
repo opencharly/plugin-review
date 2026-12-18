@@ -5,8 +5,8 @@ plugin-review:
             COMPLETE PR context (the body, EVERY changed file's full unified diff,
             the commits, and the comment thread — newest comments whole, with any
             oversize thread summarised) into ONE message and makes ONE model call —
-            no tool loop, no plan executor, no runtime prompt file. The prompt is
-            EMBEDDED (prompt.md); every model-behaviour knob is an AI_REVIEW_* env
+            no tool loop, no plan executor, no runtime prompt file. The prompt
+            comes from AI_REVIEW_PROMPT; every model-behaviour knob is an AI_REVIEW_* env
             var declared below and consumed by config.go (FromEnv), so an operator
             sets everything from a GitHub Actions variable without a rebuild. A
             deterministic Verdict: PASS|BLOCK line, written to --out and to
@@ -21,51 +21,29 @@ plugin-review:
         require:
             - '@github.com/opencharly/layer-gh:v2026.272.0136'
         # ── THE MODEL-BEHAVIOUR SURFACE (single source) ─────────────────────
-        # Every var the engine reads (config.go FromEnv) is declared here exactly
-        # once. AI_REVIEW_* are org/repo variables set on a GitHub Actions run;
-        # API_KEY + GITHUB tokens are secrets. A test asserts this list covers
-        # every env the engine reads, so a knob cannot silently fail to reach it.
-        var:
-            # The model vendor's OFFICIAL recommended sampling (HuggingFace card),
-            # the root fix for the dominant degenerate-repetition collapse at temp=0.2.
-            AI_REVIEW_TEMPERATURE: "1.0"
-            AI_REVIEW_TOP_P: "0.95"
-            # Measured-best repetition guard (config.go defaults): 16/17 runs OK
-            # WITHOUT the penalties vs 26/26 WITH them at the sampling above.
-            AI_REVIEW_FREQUENCY_PENALTY: "0.5"
-            AI_REVIEW_PRESENCE_PENALTY: "1.0"
-            AI_REVIEW_PROVIDER: ollama-cloud
-            AI_REVIEW_MODEL: deepseek-v4.1-flash
-            AI_REVIEW_BASE_URL: https://ollama.com/v1
-            AI_REVIEW_REASONING_EFFORT: high
-            AI_REVIEW_MAX_TOKENS: "262144"
-            AI_REVIEW_MAX_COMPLETION_TOKENS: "384000"
-            AI_REVIEW_STREAM_IDLE_TIMEOUT: "180"
-            AI_REVIEW_ATTEMPT_TIMEOUT: "900"
-            AI_REVIEW_CONTEXT_TOKENS: "1048576"
-            AI_REVIEW_CONTEXT_MARGIN: "16384"
-            # Bound ONLY the assembled comment thread (bytes). The NEWEST comments
-            # are kept whole, so the thread can never be dominated by an unbounded
-            # run of older comments; any older ones are summarised. A single NEWEST
-            # comment larger than the budget is kept whole by design (never sliced
-            # mid-body). 0 disables the bound.
-            AI_REVIEW_CONTEXT_THREAD_MAX_BYTES: "49152"
-            AI_REVIEW_DEBUG: "0"
+        # The engine ships NO defaults: every value comes from the environment, and a
+        # missing required one is refused by name before any network call. AI_REVIEW_*
+        # are org/repo variables set on a GitHub Actions run; API_KEY + GITHUB tokens
+        # are secrets. The optional request parameters (temperature, top_p, penalties,
+        # reasoning effort, token caps, seed) are sent only when set.
+        env_require:
+            - name: AI_REVIEW_MODEL
+              description: "Model id for the provider. Required."
+            - name: AI_REVIEW_BASE_URL
+              description: "Provider chat-completions base URL (a local Ollama is http://localhost:11434/v1). Required."
+            - name: AI_REVIEW_PROMPT
+              description: "The full review rulebook. Required; the engine embeds none."
         env_accept:
             - name: AI_REVIEW_PROVIDER
-              description: "LLM provider name."
-            - name: AI_REVIEW_MODEL
-              description: "Model id for the provider."
-            - name: AI_REVIEW_BASE_URL
-              description: "Provider chat-completions base URL."
+              description: "LLM provider label, for attribution only."
             - name: AI_REVIEW_REASONING_EFFORT
-              description: "Thinking depth: high | medium | low | max | none. Unset or empty is the default (high); only `none` disables thinking."
+              description: "Thinking depth: high | medium | low | max | none. Unset or empty omits the field; only `none` disables thinking."
             - name: AI_REVIEW_MAX_TOKENS
               description: "Shared reasoning+answer token budget."
             - name: AI_REVIEW_MAX_COMPLETION_TOKENS
               description: "Answer-only token budget (providers that separate it)."
             - name: AI_REVIEW_TEMPERATURE
-              description: "Sampling temperature (vendor default 1.0)."
+              description: "Sampling temperature; unset omits it."
             - name: AI_REVIEW_TOP_P
               description: "Nucleus sampling probability mass."
             - name: AI_REVIEW_SEED
@@ -77,19 +55,17 @@ plugin-review:
             - name: AI_REVIEW_PRESENCE_PENALTY
               description: "Presence penalty (-2..2)."
             - name: AI_REVIEW_STREAM_IDLE_TIMEOUT
-              description: "Seconds of streamed silence before the turn fails."
+              description: "Seconds of streamed silence before the turn fails; unset leaves it unbounded."
             - name: AI_REVIEW_ATTEMPT_TIMEOUT
-              description: "Whole-request cap in seconds (0 = no cap)."
+              description: "Whole-request cap in seconds; unset leaves the request uncapped."
             - name: AI_REVIEW_CONTEXT_TOKENS
-              description: "Model context window (the fail-closed size guard)."
+              description: "Model context window (the fail-closed size guard); unset disables the guard."
             - name: AI_REVIEW_CONTEXT_MARGIN
               description: "Headroom kept below the window."
             - name: AI_REVIEW_CONTEXT_THREAD_MAX_BYTES
-              description: "Bound ONLY the assembled comment thread (bytes); the newest comments are kept whole, older ones summarised. 0 disables."
+              description: "Bound on the assembled comment thread, in bytes (newest comments kept whole); unset or 0 leaves it unbounded."
             - name: AI_REVIEW_CONTEXT_FILES
               description: "Comma-separated LOCAL reference files read at run time and appended BEFORE the PR body (e.g. the project's DESIGN.md, supplied from main); fail-closed on a missing or empty file."
-            - name: AI_REVIEW_PROMPT
-              description: "Full review rulebook; REPLACES the generic embedded default (set as an org variable, passed to the runner)."
             - name: AI_REVIEW_ISSUES
               description: "Comma-separated owner/repo#n: the issues the pull request implements, whose threads the context carries; the caller reads them from the PR description with the umbrella's HOP tools (scripts/gh/cli.ts parse)."
             - name: AI_REVIEW_EXCLUDE_COMMENTS
@@ -122,11 +98,11 @@ plugin-review:
               key: charly/api-key/ai-review
         plan:
             - # ADE check: the plugin ships a buildable module (go.mod + provider).
-              check: the review plugin ships a buildable Go module (go.mod + provider main) and the embedded rulebook
+              check: the review plugin ships a buildable Go module (go.mod + provider main) 
               id: plugin-review-module-present
               context:
                 - build
-              command: "test -f go.mod && test -f plugin.go && test -f prompt.md && test -f prompt_embed.go"
+              command: "test -f go.mod && test -f plugin.go "
             - # ADE check: the engine self-test resolves and the verdict matcher is exact.
               check: the review command self-tests green (command:review resolves)
               id: ade-review-present
