@@ -139,8 +139,8 @@ type Config struct {
 
 // FromEnv builds the Config from the process environment. It is THE constructor:
 // the command path, the tests and any embedder call it. It cannot fail — a
-// missing or malformed value falls back to the documented default; the required
-// identity is checked by Validate() before any network call.
+// missing or malformed value resolves to unset; the required settings are checked
+// by Validate() before any network call.
 func FromEnv() Config {
 	c := Config{
 		Provider:            envStr("AI_REVIEW_PROVIDER"),

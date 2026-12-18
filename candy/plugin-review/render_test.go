@@ -237,8 +237,8 @@ func TestPRFromEventPathReadsPullRequestNumber(t *testing.T) {
 }
 
 // TestConfigInvalidEnvFallsBack is the carried-forward regression: a malformed or
-// non-positive env value must fall back to the default, never set a zero/garbage
-// value that would break the run.
+// non-positive env value resolves to unset, never to a zero/garbage value that
+// would break the run.
 func TestConfigInvalidEnvFallsBack(t *testing.T) {
 	t.Setenv("AI_REVIEW_MAX_TOKENS", "-5")
 	// The org workflow forwards an unset var as "" — it must mean "send no
@@ -258,11 +258,11 @@ func TestConfigInvalidEnvFallsBack(t *testing.T) {
 	}
 }
 
-// TestOfficialSamplingDefaults pins that no sampling parameter has an engine
+// TestNoSamplingDefaults pins that no sampling parameter has an engine
 // default: temperature, top_p and both penalties are nil unless the environment
 // sets them, so a provider that rejects one is served by leaving it unset.
 // Explicit overrides must win.
-func TestOfficialSamplingDefaults(t *testing.T) {
+func TestNoSamplingDefaults(t *testing.T) {
 	if err := os.Unsetenv("AI_REVIEW_TEMPERATURE"); err != nil {
 		t.Fatal(err)
 	}
@@ -296,8 +296,8 @@ func TestOfficialSamplingDefaults(t *testing.T) {
 // sampling (so a bare-environment run proves what resolved), and must print a
 // pointer knob that is nil — TopP/FrequencyPenalty/PresencePenalty are nil unless
 // the environment sets them — as "nil" rather than a value, so "unset" is
-// distinguishable from an explicit zero. Temperature always resolves, so it never prints nil. Fails without
-// samplingTrace.
+// distinguishable from an explicit zero. Temperature is nil too, and prints nil,
+// unless AI_REVIEW_TEMPERATURE is set. Fails without samplingTrace.
 func TestSamplingTrace(t *testing.T) {
 	t.Setenv("AI_REVIEW_PROVIDER", "p")
 	t.Setenv("AI_REVIEW_MODEL", "m")
@@ -319,8 +319,8 @@ func TestSamplingTrace(t *testing.T) {
 	if got != want {
 		t.Errorf("samplingTrace defaults = %q, want %q", got, want)
 	}
-	// An explicitly-nil penalty set (no defaults applied) must show "nil", and a
-	// nil temperature must show the resolved default, not nil.
+	// A bare Config (nothing set) shows every sampling knob as "nil", temperature
+	// included.
 	bare := Config{}
 	if s := samplingTrace(bare); !strings.Contains(s, "frequency_penalty=nil") {
 		t.Errorf("samplingTrace(nil penalties) = %q, want frequency_penalty=nil", s)
@@ -367,7 +367,7 @@ func TestRenderCarriesAuthorshipAndEveryCommentKind(t *testing.T) {
 // renders every 4 KB body).
 func TestRenderThreadBoundKeepsNewestAndSummarisesOmission(t *testing.T) {
 	// 40 comments of ~4 KB each ≈ 160 KB total, the measured thread size that
-	// drove the collapse; the budget is the shipped 48 KiB.
+	// drove the collapse; the budget is 48 KiB.
 	const n, bodyBytes = 40, 4096
 	comments := make([]Comment, n)
 	for i := range comments {
