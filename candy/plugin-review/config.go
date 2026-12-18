@@ -57,7 +57,7 @@ type Config struct {
 	// Temperature (AI_REVIEW_TEMPERATURE). Nil omits the field.
 	Temperature *float64
 	// TopP is the nucleus-sampling probability mass (AI_REVIEW_TOP_P). Nil, the
-	// default, sends no top_p: a provider that rejects it (Anthropic answers 400)
+	// default, sends no top_p: a provider that rejects the field
 	// is served with the variable unset, and one that tunes it sets it.
 	TopP *float64
 	// Seed forces determinism where the provider supports it (AI_REVIEW_SEED).
