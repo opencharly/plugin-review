@@ -55,7 +55,7 @@ func run(ctx context.Context, c sdk.Command) error {
 	if err != nil {
 		return err
 	}
-	r.github = githubkit.New(token)
+	r.github = &githubkit.Client{Token: token}
 
 	result, err := r.review(ctx)
 	if err != nil {
