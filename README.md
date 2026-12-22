@@ -4,8 +4,9 @@ The `charly review` command: it gives a pull request to a model and prints the r
 `PASS` or `BLOCK`.
 
 The model reads everything at once: the description, the whole diff of each changed file, the commits,
-the comments, and the issues and files you name. It is asked once, and a pull request that does not fit
-in its context window is refused, not cut.
+the comments, and the issues and files you name. It is asked once. With `--context-tokens`, a pull request
+that does not fit in the model's context window is refused, not cut; `--thread-max-bytes` leaves the oldest
+comments out and tells the model how many.
 
 ## What it provides
 
@@ -13,7 +14,7 @@ in its context window is refused, not cut.
 
 ## Use it
 
-Two files hold the credentials, each readable by you alone. `$CHARLY_CONFIG_HOME` is
+Two files hold the credentials, each with the mode `600`. `$CHARLY_CONFIG_HOME` is
 `~/.config/charly` when it is not set.
 
 | File | Holds |

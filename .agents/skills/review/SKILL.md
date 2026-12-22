@@ -38,14 +38,19 @@ run.
    ```
 
    `--issue` names an issue the pull request implements, so that its thread is read; `--exclude-comment`
-   leaves a comment out by its id. The status is 0 for one verdict, `BLOCK` included, and 1 for none: the
+   leaves a comment out by its id, the number at the end of its address on GitHub.
+   `--context-tokens` is the size of the model's window as the provider runs it; without it nothing checks
+   whether the pull request fits. The status is 0 for one verdict, `BLOCK` included, and 1 for none: the
    log ends with the reason.
-3. **Reproduce a gate run** with the options its log shows, the rulebook and the `--context-file` texts at the
-   commits it used, and the same `--issue` and `--exclude-comment`. The run keeps its log:
+3. **Get the log of a gate run.** `<owner>/<repo>` is the pull request's repository, and the run's id is in the
+   address of its `validate / validate` check. The log is `review.log`:
 
    ```sh
    gh run download <run-id> -R <owner>/<repo> -n validator-evidence -D <dir>
    ```
+
+   Repeat a run only to test a change of the rulebook or of the command, never to find out why it gave its
+   verdict.
 
 4. **Read the log in this order:** `request —` (the parameters that were sent and the size of the input),
    `inputs —` (a digest per part of it), `REQUEST USER` (the message itself), `response in` (sizes, tokens
@@ -58,12 +63,12 @@ run.
 | Symptom | Cause | The ONE action |
 |---|---|---|
 | `unmet: secret "…": this host has no …` | The file of that credential does not exist | Write it (step 1) |
-| `inconclusive: the review has no verdict line` | The answer has the verdict in another form | Read `CONTENT` in the log before you change the rulebook or the parser |
+| `inconclusive: the review has no verdict line`, or `gives both verdicts` | The answer has the verdict in another form, or both of them | Read `CONTENT` in the log before you change the rulebook or the parser |
 | `inconclusive: the model produced no answer` | The model spent its tokens on reasoning | More `--max-tokens`, or less `--reasoning-effort` |
 | `inconclusive: the pull request is too large for one review` | The input and the room for the answer exceed `--context-tokens` | Split the pull request |
 | `reasoning=0 bytes` while `usage` counts reasoning tokens | The provider sends its reasoning in a field `llmkit` does not read | Add the field to `llmkit` in `opencharly/sdk`, prove it with its live test against that provider, then adopt the release |
 | A PASS and a later BLOCK on one head | Another input, or another sample | Step 5, then each run's `REASONING` for the rule only one of them applied |
-| 401 or 403 from the provider | The key, the address or the model | In the gate they are the keeper's to change |
+| 401 or 403 from the provider | The key does not fit the address or the model | Correct `api-key` or the option; for the gate, ask the keeper |
 
 ## References
 
