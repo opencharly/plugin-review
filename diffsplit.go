@@ -1,4 +1,4 @@
-package pluginreview
+package review
 
 import (
 	"strconv"
