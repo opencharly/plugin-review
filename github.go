@@ -80,7 +80,7 @@ func (r *reviewer) fetch(ctx context.Context) (*pullRequest, error) {
 	t := r.PullRequest
 	at := fmt.Sprintf("/repos/%s/pulls/%d", t.Repo, t.Number)
 	pr := &pullRequest{}
-	if err := r.github.Get(ctx, at, pr); err != nil {
+	if err := r.github.Read(ctx, at, pr); err != nil {
 		return nil, err
 	}
 	var err error
@@ -105,7 +105,7 @@ func (r *reviewer) fetch(ctx context.Context) (*pullRequest, error) {
 
 	for _, t := range r.Issue {
 		i := issue{thread: t}
-		i.fault = r.github.Get(ctx, fmt.Sprintf("/repos/%s/issues/%d", t.Repo, t.Number), &i)
+		i.fault = r.github.Read(ctx, fmt.Sprintf("/repos/%s/issues/%d", t.Repo, t.Number), &i)
 		if i.fault == nil {
 			i.comments, i.fault = r.comments(ctx, t)
 		}
