@@ -5,8 +5,8 @@ The `charly review` command: it gives a pull request to a model and prints the r
 
 The model reads everything at once: the description, the whole diff of each changed file, the commits,
 the comments, and the issues and files you name. It is asked once. With `--context-tokens`, a pull request
-that does not fit in the model's context window is refused, not cut; `--thread-max-bytes` leaves the oldest
-comments out and tells the model how many.
+that does not fit in the model's context window is refused, not cut. Two options leave comments out:
+`--thread-max-bytes` the oldest of a long thread, and `--exclude-comment` one by its id.
 
 ## What it provides
 
@@ -27,10 +27,13 @@ charly review opencharly/charly#1 --prompt-file rulebook.md \
   --model gemma4 --base-url http://localhost:11434/v1
 ```
 
+`rulebook.md` holds your instructions to the model: what to check, and that the answer has one line
+`Verdict: PASS` or `Verdict: BLOCK`. The command adds none of its own.
+
 The review goes to standard output, everything else to standard error. The exit status is 0 when there is
-one verdict, `BLOCK` included, and 1 when there is none. `--format json` prints the verdict and the text as
-fields. `charly review --help` lists every setting; one that you do not give is not sent to the provider.
-Nothing is posted on GitHub.
+one verdict, `BLOCK` included, and 1 when there is none. `--format json` prints
+`{"verdict": "PASS", "text": "…"}`, and nothing when there is no verdict. `charly review --help` lists every
+option. Nothing is posted on GitHub.
 
 ## OpenCharly
 

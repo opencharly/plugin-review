@@ -17,8 +17,9 @@ run.
 
 1. **One call, one verdict.** The model reads the whole pull request in one message and is asked once.
    An answer without a line `Verdict: PASS` or `Verdict: BLOCK`, or with both, is no verdict.
-2. **Nothing is cut silently.** A pull request that does not fit in `--context-tokens` is refused. Only
-   `--thread-max-bytes` leaves anything out, whole older comments, and the message says how many.
+2. **Nothing is cut silently.** A pull request that does not fit in `--context-tokens` is refused. Whole
+   comments are left out when you ask for it: the oldest of a long thread with `--thread-max-bytes`, and
+   the message says how many, or one with `--exclude-comment`.
 3. **A verdict is diagnosed from its own run's log, never by reviewing again.** With `--debug` the log has
    what the model read, thought and answered. A second review is a new sample, not evidence about the
    first.
@@ -37,13 +38,15 @@ run.
      --context-file DESIGN.md --issue <owner>/<repo>#<n> --debug > review.txt 2> review.log; echo rc=$?
    ```
 
+   The prompt file is the whole instruction to the model, so it has to ask for the verdict line of rule 1.
    `--issue` names an issue the pull request implements, so that its thread is read; `--exclude-comment`
    leaves a comment out by its id, the number at the end of its address on GitHub.
    `--context-tokens` is the size of the model's window as the provider runs it; without it nothing checks
    whether the pull request fits. The status is 0 for one verdict, `BLOCK` included, and 1 for none: the
-   log ends with the reason.
+   log, which is standard error, ends with the reason.
 3. **Get the log of a gate run.** `<owner>/<repo>` is the pull request's repository, and the run's id is in the
-   address of its `validate / validate` check. The log is `review.log`:
+   address of its `validate / validate` check. The download holds the log as `review.log`; the gate runs with
+   `--debug`:
 
    ```sh
    gh run download <run-id> -R <owner>/<repo> -n validator-evidence -D <dir>
@@ -68,7 +71,7 @@ run.
 | `inconclusive: the pull request is too large for one review` | The input and the room for the answer exceed `--context-tokens` | Split the pull request |
 | `reasoning=0 bytes` while `usage` counts reasoning tokens | The provider sends its reasoning in a field `llmkit` does not read | Add the field to `llmkit` in `opencharly/sdk`, prove it with its live test against that provider, then adopt the release |
 | A PASS and a later BLOCK on one head | Another input, or another sample | Step 5, then each run's `REASONING` for the rule only one of them applied |
-| 401 or 403 from the provider | The key does not fit the address or the model | Correct `api-key` or the option; for the gate, ask the keeper |
+| 401 or 403 from the provider | The key does not fit the address or the model | Correct `api-key`, `--base-url` or `--model`; for the gate, ask the keeper |
 
 ## References
 
