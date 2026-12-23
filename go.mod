@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	github.com/alecthomas/kong v1.17.0
-	github.com/opencharly/sdk v0.2026357.8
-	github.com/opencharly/spec v0.2026356.2345
+	github.com/opencharly/sdk v0.2026357.156
+	github.com/opencharly/spec v0.2026357.105
 	google.golang.org/grpc v1.86.0
 )
 
