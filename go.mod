@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	github.com/alecthomas/kong v1.17.0
-	github.com/opencharly/sdk v0.2026356.2230
-	github.com/opencharly/spec v0.2026356.1848
+	github.com/opencharly/sdk v0.2026357.8
+	github.com/opencharly/spec v0.2026356.2345
 	google.golang.org/grpc v1.86.0
 )
 
@@ -38,5 +38,3 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
-
-replace github.com/opencharly/sdk => /home/atrawog/coder/c03/opencharly/.worktrees/hop-review/sdk

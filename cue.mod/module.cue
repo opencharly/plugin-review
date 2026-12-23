@@ -2,4 +2,4 @@ module: "github.com/opencharly/plugin-review"
 
 language: version: "v0.18.0"
 
-deps: "github.com/opencharly/spec@v0": v: "v0.2026356.1848"
+deps: "github.com/opencharly/spec@v0": v: "v0.2026356.2345"
