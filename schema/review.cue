@@ -1,4 +1,4 @@
-package review
+package schema
 
 import "github.com/opencharly/spec/schema"
 
