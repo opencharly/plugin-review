@@ -2,14 +2,16 @@ package review
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
 
-	"github.com/opencharly/sdk"
+	"github.com/opencharly/plugin-review/params"
 	"github.com/opencharly/sdk/llmkit"
+	"github.com/opencharly/sdk/plugintest"
 )
 
 func TestAVerdictStandsAloneOnItsLine(t *testing.T) {
@@ -34,15 +36,15 @@ func TestAVerdictStandsAloneOnItsLine(t *testing.T) {
 }
 
 func TestAReviewFitsInTheWindow(t *testing.T) {
-	limit := uint32(100)
-	r := reviewer{options: options{ContextTokens: 1000, ContextMargin: 50, MaxTokens: &limit}}
+	limit := int64(100)
+	r := reviewer{options: options{ReviewArgument: params.ReviewArgument{Context_tokens: 1000, Context_margin: 50, Max_tokens: &limit}}}
 	if err := r.fits(850); err != nil {
 		t.Errorf("850 + 100 + 50 of 1000: %v", err)
 	}
 	if err := r.fits(851); err == nil || !strings.Contains(err.Error(), "inconclusive: the pull request is too large") {
 		t.Errorf("851 + 100 + 50 of 1000: %v", err)
 	}
-	r.ContextTokens = 0
+	r.Context_tokens = 0
 	if err := r.fits(1 << 40); err != nil {
 		t.Errorf("without a window: %v", err)
 	}
@@ -69,33 +71,43 @@ func TestWhatEndedACallIsNamed(t *testing.T) {
 	}
 }
 
-func parseArgs(t *testing.T, more ...string) (options, error) {
+// asked are the options of a call whose config is that of a minimal one and more.
+func asked(t *testing.T, more string) (options, error) {
 	t.Helper()
-	o, _, err := parse(sdk.Command{Args: append([]string{"o/r#7", "--model=m", "--base-url=http://x/v1", "--prompt-file=p"}, more...)})
-	return o, err
+	var a params.ReviewArgument
+	if err := json.Unmarshal([]byte(`{"pull_request":"o/r#7","model":"m","base_url":"http://x/v1","prompt_file":"p","idle_timeout":"3m"`+more+`}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	return optionsOf(a)
 }
 
 func TestASettingReachesTheRequestAndOneNotGivenIsNotSent(t *testing.T) {
-	o, err := parseArgs(t)
+	o, err := asked(t, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.PullRequest != (thread{"o/r", 7}) {
-		t.Errorf("the pull request is %v", o.PullRequest)
+	if o.pullRequest != (thread{"o/r", 7}) {
+		t.Errorf("the pull request is %v", o.pullRequest)
 	}
-	p := (&reviewer{options: o}).request().Params
+	c := (&reviewer{options: o}).request()
+	p := c.Params
 	if p.Temperature != nil || p.Top_p != nil || p.Frequency_penalty != nil || p.Presence_penalty != nil || p.Seed != nil ||
 		p.Max_tokens != nil || p.Max_completion_tokens != nil || p.Reasoning_effort != "" || p.Stop != nil {
 		t.Errorf("a setting nobody gave is sent: %+v", p)
 	}
+	if c.IdleTimeout.String() != "3m0s" || c.Headers != nil {
+		t.Errorf("the request goes out as %+v", c)
+	}
 
-	o, err = parseArgs(t, "--temperature=0", "--top-p=0.9", "--frequency-penalty=-0.5", "--presence-penalty=0.1", "--seed=-3",
-		"--max-tokens=10", "--max-completion-tokens=20", "--reasoning-effort=high", "--stop=a,b", "--stop=c",
-		"--idle-timeout=2m", "--timeout=900s", "--session-id=s")
+	o, err = asked(t, `,"temperature":0,"top_p":0.9,"frequency_penalty":-0.5,"presence_penalty":0.1,"seed":-3,"max_tokens":10,
+		"max_completion_tokens":20,"reasoning_effort":"high","stop":["a,b","c"],"idle_timeout":"2m","timeout":"900s","session_id":"s","issue":["o/r#8"]`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := (&reviewer{options: o, key: "k"}).request()
+	if len(o.issues) != 1 || o.issues[0] != (thread{"o/r", 8}) {
+		t.Errorf("the issues are %v", o.issues)
+	}
+	c = (&reviewer{options: o, key: "k"}).request()
 	p = c.Params
 	if *p.Temperature != 0 || *p.Top_p != 0.9 || *p.Frequency_penalty != -0.5 || *p.Presence_penalty != 0.1 || *p.Seed != -3 ||
 		*p.Max_tokens != 10 || *p.Max_completion_tokens != 20 || p.Reasoning_effort != "high" || fmt.Sprintf("%q", p.Stop) != `["a,b" "c"]` {
@@ -107,13 +119,25 @@ func TestASettingReachesTheRequestAndOneNotGivenIsNotSent(t *testing.T) {
 	}
 }
 
-func TestAMalformedSettingIsRefused(t *testing.T) {
-	for _, flag := range []string{
-		"--temperature=warm", "--max-tokens=-1", "--timeout=900", "--timeout=-1s", "--idle-timeout=-1s", "--issue=12",
-		"--issue=o/r#0", "--exclude-comment=first", "--format=yaml", "--context-tokens=-5", "--no-such-flag", "o/r#8",
-	} {
-		if _, err := parseArgs(t, flag); err == nil {
-			t.Errorf("%s is taken", flag)
+// TestASettingTooLargeIsRefused: the definition says which form a value has, and not how large the number in it is.
+func TestASettingTooLargeIsRefused(t *testing.T) {
+	const large = "99999999999999999999"
+	for _, more := range []string{`"pull_request":"o/r#` + large + `"`, `"issue":["o/r#` + large + `"]`, `"idle_timeout":"` + large + `h"`, `"timeout":"` + large + `h"`} {
+		if _, err := asked(t, ","+more); err == nil || !strings.Contains(err.Error(), large) {
+			t.Errorf("%s: %v", more, err)
 		}
 	}
+}
+
+func TestTheDefinitionTakesASetting(t *testing.T) {
+	const minimal = `{pull_request:"o/r#7",model:"m",base_url:"x",prompt_file:"p"`
+	takes := map[string]bool{minimal + `}`: true, `{model:"m",base_url:"x",prompt_file:"p"}`: false, `{pull_request:"o/r#7"}`: false}
+	for _, more := range []string{`temperature:0`, `temperature:0.7`, `seed:-3`, `max_tokens:10`, `timeout:"900s"`, `issue:["o/r#1","a/b#2"]`, `exclude_comment:[5]`, `debug:true`} {
+		takes[minimal+`,`+more+`}`] = true
+	}
+	for _, more := range []string{`temperature:"warm"`, `max_tokens:-1`, `timeout:"900"`, `timeout:"-1s"`, `idle_timeout:"-1s"`, `issue:["12"]`,
+		`issue:["o/r#0"]`, `exclude_comment:["first"]`, `context_tokens:-5`, `format:"json"`, `no_such_option:1`} {
+		takes[minimal+`,`+more+`}`] = false
+	}
+	plugintest.Schema(t, map[string]map[string]bool{"#ReviewArgument": takes})
 }

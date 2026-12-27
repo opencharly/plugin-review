@@ -36,7 +36,7 @@ func (r *reviewer) review(ctx context.Context) (result, error) {
 	}
 	message := r.message(pr)
 	// The provider counts the tokens only after the call. English text and code have about 0.29 per byte.
-	if err := r.fits(uint(float64(len(r.prompt)+len(message)) * 0.30)); err != nil {
+	if err := r.fits(int64(float64(len(r.prompt)+len(message)) * 0.30)); err != nil {
 		return result{}, err
 	}
 	if err := r.logRequest(pr, message); err != nil {
@@ -64,7 +64,7 @@ func (r *reviewer) review(ctx context.Context) (result, error) {
 		used.PromptTokens, used.CompletionTokens, used.TotalTokens, used.ReasoningTokens, answer.Reasoning, text); err != nil {
 		return result{}, err
 	}
-	if err := r.fits(uint(used.PromptTokens)); err != nil {
+	if err := r.fits(int64(used.PromptTokens)); err != nil {
 		return result{}, err
 	}
 	verdict, err := verdictOf(text)
@@ -74,50 +74,49 @@ func (r *reviewer) review(ctx context.Context) (result, error) {
 // request is the model's configuration. A parameter without an option given is not sent.
 func (r *reviewer) request() llmkit.Config {
 	c := llmkit.Config{
-		BaseURL:     r.BaseURL,
-		Model:       r.Model,
+		BaseURL:     string(r.Base_url),
+		Model:       string(r.Model),
 		APIKey:      r.key,
-		IdleTimeout: r.IdleTimeout,
-		Timeout:     r.Timeout,
+		IdleTimeout: r.idle,
+		Timeout:     r.timeout,
 		Params: spec.LLMParams{
 			Temperature:           r.Temperature,
-			Top_p:                 r.TopP,
-			Frequency_penalty:     r.FrequencyPenalty,
-			Presence_penalty:      r.PresencePenalty,
+			Top_p:                 r.Top_p,
+			Frequency_penalty:     r.Frequency_penalty,
+			Presence_penalty:      r.Presence_penalty,
 			Seed:                  r.Seed,
-			Reasoning_effort:      r.ReasoningEffort,
-			Max_tokens:            wide(r.MaxTokens),
-			Max_completion_tokens: wide(r.MaxCompletionTokens),
+			Reasoning_effort:      string(r.Reasoning_effort),
+			Max_tokens:            r.Max_tokens,
+			Max_completion_tokens: r.Max_completion_tokens,
 		},
 	}
 	if len(r.Stop) > 0 {
-		c.Params.Stop = r.Stop
+		c.Params.Stop = texts(r.Stop)
 	}
-	if r.SessionID != "" {
-		c.Headers = map[string]string{"x-opencode-session": r.SessionID}
+	if string(r.Session_id) != "" {
+		c.Headers = map[string]string{"x-opencode-session": string(r.Session_id)}
 	}
 	return c.Normalize()
 }
 
-func wide(n *uint32) *int64 {
-	if n == nil {
-		return nil
+func texts(from []spec.Text) (to []string) {
+	for _, text := range from {
+		to = append(to, string(text))
 	}
-	w := int64(*n)
-	return &w
+	return to
 }
 
 // fits refuses input that leaves no room for the answer in the model's window.
-func (r *reviewer) fits(input uint) error {
-	var answer uint
-	if r.MaxTokens != nil {
-		answer = uint(*r.MaxTokens)
+func (r *reviewer) fits(input int64) error {
+	var answer int64
+	if r.Max_tokens != nil {
+		answer = *r.Max_tokens
 	}
-	if r.ContextTokens == 0 || input+answer+r.ContextMargin <= r.ContextTokens {
+	if r.Context_tokens == 0 || input+answer+r.Context_margin <= r.Context_tokens {
 		return nil
 	}
 	return fmt.Errorf("inconclusive: the pull request is too large for one review: about %d tokens of input, %d for the answer and %d of margin do not fit in the %d of --context-tokens; split the pull request",
-		input, answer, r.ContextMargin, r.ContextTokens)
+		input, answer, r.Context_margin, r.Context_tokens)
 }
 
 // explain says what ended a call that the provider did not refuse. None of these is a verdict.

@@ -24,7 +24,7 @@ func TestTheMessageHoldsEverythingWhole(t *testing.T) {
 		{thread: thread{"o/r", 1}, Title: "An issue", Body: "The issue's text.", State: "open", User: account{"filer"}},
 		{thread: thread{"o/r", 2}, fault: errors.New("HTTP 404")},
 	}
-	r := reviewer{options: options{PullRequest: thread{"o/r", 7}}, inputs: inputs{reference: []reference{{"DESIGN.md", design}}}}
+	r := reviewer{options: options{pullRequest: thread{"o/r", 7}}, inputs: inputs{reference: []reference{{"DESIGN.md", design}}}}
 	got := r.message(pr)
 
 	last := 0
@@ -55,7 +55,7 @@ func TestALongThreadKeepsItsNewestComments(t *testing.T) {
 		all = append(all, comment{Body: body + strings.Repeat(".", 100)})
 	}
 	for _, c := range []struct {
-		most uint
+		most int64
 		want string // the first letters of the comments that are written
 		note string
 	}{

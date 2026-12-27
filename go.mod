@@ -3,15 +3,15 @@ module github.com/opencharly/plugin-review
 go 1.27.5
 
 require (
-	github.com/alecthomas/kong v1.17.0
 	github.com/opencharly/sdk v0.2026357.242
-	github.com/opencharly/spec v0.2026357.157
+	github.com/opencharly/spec v0.2026360.1737
 	google.golang.org/grpc v1.86.0
 )
 
 require (
 	cuelabs.dev/go/oci/ociregistry v0.0.0-20261026160121-545c0455168d // indirect
 	cuelang.org/go v0.18.0 // indirect
+	github.com/alecthomas/kong v1.17.0 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.4-0.20261022180432-e9c7a71a8579 // indirect
 	github.com/emicklei/proto v1.14.3 // indirect
 	github.com/goccy/go-yaml v1.19.3-0.20260407131736-edee2f91616c // indirect
@@ -38,3 +38,5 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
+
+replace github.com/opencharly/sdk => /home/atrawog/coder/c03/opencharly/.worktrees/hop-run-command/sdk

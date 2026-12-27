@@ -10,7 +10,7 @@ import (
 // The size check refuses a message that does not fit (reviewer.fits), so nothing is cut silently.
 func (r *reviewer) message(pr *pullRequest) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Review pull request %s — %q.\n\n", r.PullRequest, pr.Title)
+	fmt.Fprintf(&b, "Review pull request %s — %q.\n\n", r.pullRequest, pr.Title)
 	fmt.Fprintf(&b, "Opened by: @%s. Head SHA: `%s` (branch: `%s`; base `%s`; state `%s`; %d changed files).\n\n",
 		pr.User.Login, pr.Head.SHA, pr.Head.Ref, pr.Base.SHA, pr.State, pr.ChangedFiles)
 	// The references stand before the sentence that calls the rest the state of the pull request.
@@ -25,7 +25,7 @@ func (r *reviewer) message(pr *pullRequest) string {
 
 	b.WriteString("Everything below is the COMPLETE, CURRENT state of this PR: the body, EVERY changed file's full unified diff, the commits, and every comment, in the `<pr_body>`, `<issue_thread>`, per-file `### FILE:` and `<comment_thread>` sections. You have all of it; do not assume anything is missing.\n\n")
 	fmt.Fprintf(&b, "## PR body\n\n<pr_body>\n%s\n</pr_body>\n\n", pr.Body)
-	writeIssues(&b, pr.issues, r.ThreadMaxBytes)
+	writeIssues(&b, pr.issues, r.Thread_max_bytes)
 
 	fmt.Fprintf(&b, "## Changed files (%d total)\n\n", len(pr.files))
 	for _, f := range pr.files {
@@ -50,12 +50,12 @@ func (r *reviewer) message(pr *pullRequest) string {
 	}
 
 	fmt.Fprintf(&b, "## Comment thread (%d comments)\n\n<comment_thread>\n", len(pr.comments))
-	writeComments(&b, pr.comments, r.ThreadMaxBytes)
+	writeComments(&b, pr.comments, r.Thread_max_bytes)
 	b.WriteString("</comment_thread>\n\nReview EVERY changed file's diff above LINE BY LINE. Take EVERY comment above into consideration — each is labelled with its author login — and apply the SAME evaluation criteria to each that you apply to the body: re-derive its claim against the current state and disposition it. Then end with exactly `Verdict: PASS` or `Verdict: BLOCK` on the final line.\n")
 	return b.String()
 }
 
-func writeIssues(b *strings.Builder, issues []issue, most uint) {
+func writeIssues(b *strings.Builder, issues []issue, most int64) {
 	fmt.Fprintf(b, "## Issue threads (%d issues the description implements)\n\n", len(issues))
 	if len(issues) == 0 {
 		b.WriteString("The description names no issue it implements (no closing keyword or `Implements` reference).\n\n")
@@ -76,7 +76,7 @@ func writeIssues(b *strings.Builder, issues []issue, most uint) {
 // says how many it leaves out. A comment is written whole or not at all, because half of one could
 // still be answered as if it were all of it, so the newest is written even when it is over the limit.
 // A model that read a very long thread has been seen to repeat itself until its limit, with no verdict.
-func writeComments(b *strings.Builder, comments []comment, most uint) {
+func writeComments(b *strings.Builder, comments []comment, most int64) {
 	text := make([]string, len(comments))
 	for i, c := range comments {
 		text[i] = fmt.Sprintf("### Comment %d [%s] by @%s at %s\n\n%s\n\n", c.ID, c.kind, c.User.Login, c.CreatedAt, c.Body)
@@ -85,7 +85,7 @@ func writeComments(b *strings.Builder, comments []comment, most uint) {
 	if most > 0 {
 		size := 0
 		for i := len(text) - 1; i >= 0; i-- {
-			if size += len(text[i]); i < len(text)-1 && size > int(most) {
+			if size += len(text[i]); i < len(text)-1 && int64(size) > most {
 				first = i + 1
 				break
 			}

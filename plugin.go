@@ -31,15 +31,15 @@ func NewServer() pb.CharlyServer {
 
 // Run answers the `run` row.
 func (server) Run(stream pb.Charly_RunServer) error {
-	return sdk.ServeCommand(stream, "review", run)
+	return sdk.ServeCommandOf(stream, "review", run)
 }
 
-func run(ctx context.Context, c sdk.Command) error {
-	o, done, err := parse(c)
-	if err != nil || done {
+func run(ctx context.Context, c sdk.Command, arguments params.ReviewArgument) error {
+	o, err := optionsOf(arguments)
+	if err != nil {
 		return err
 	}
-	in, err := readInputs(o, c.Directory)
+	in, err := readInputs(arguments, c.Directory)
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func run(ctx context.Context, c sdk.Command) error {
 	if err != nil {
 		return err
 	}
-	if o.Format == "json" {
+	if c.Format == "json" {
 		return json.NewEncoder(c.Stdout).Encode(result)
 	}
 	_, err = fmt.Fprintln(c.Stdout, strings.TrimRight(result.Text, "\n"))

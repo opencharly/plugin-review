@@ -2,12 +2,98 @@
 
 package params
 
-// The `review` command: what core passes it in the `config` of a `run` request (#RunInput of spec),
-// and what it prints as JSON.
-// #ReviewSubcommand — the arguments after the word `review`. `charly review --help` lists them.
+import (
+	"github.com/opencharly/spec/spec"
+)
+
+// Review a pull request with one call of a model, and print the review with its verdict, PASS or BLOCK.
+//
+// A setting of the model that is not given is not sent, so the provider decides it.
 type ReviewSubcommand struct {
-	Args []string `yaml:"args,omitempty" json:"args"`
+	Deadline string `yaml:"deadline,omitempty" json:"deadline"`
+
+	Mutates bool `yaml:"mutates,omitempty" json:"mutates"`
+
+	Argument ReviewArgument `yaml:"argument,omitempty" json:"argument"`
+
+	Place []any/* CUE closed list */ `yaml:"place,omitempty" json:"place"`
+
+	Rest spec.ArgumentName `yaml:"rest,omitempty" json:"rest,omitempty"`
 }
+
+type ReviewArgument struct {
+	// The pull request, as owner/repo#number.
+	Pull_request Thread `yaml:"pull_request,omitempty" json:"pull_request"`
+
+	// The model that reviews.
+	Model spec.Text `yaml:"model,omitempty" json:"model"`
+
+	// The address of the provider's OpenAI-compatible API.
+	Base_url spec.Text `yaml:"base_url,omitempty" json:"base_url"`
+
+	// The file with the rulebook the model reviews by.
+	Prompt_file spec.Text `yaml:"prompt_file,omitempty" json:"prompt_file"`
+
+	// A file the model reads whole before the pull request, such as a design. Repeatable.
+	Context_file []spec.Text `yaml:"context_file,omitempty" json:"context_file,omitempty"`
+
+	// An issue the pull request implements, as owner/repo#number, whose thread the model reads. Repeatable.
+	Issue []Thread `yaml:"issue,omitempty" json:"issue,omitempty"`
+
+	// The id of a comment the model does not read. Repeatable.
+	Exclude_comment []int64 `yaml:"exclude_comment,omitempty" json:"exclude_comment,omitempty"`
+
+	// The most bytes of comments the model reads per thread. The newest are kept whole; the older ones are left out and counted.
+	Thread_max_bytes int64 `yaml:"thread_max_bytes,omitempty" json:"thread_max_bytes,omitempty"`
+
+	// How much the model thinks, in the provider's own word.
+	Reasoning_effort spec.Text `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
+
+	// The most tokens the model writes, its reasoning included. The context check keeps them free.
+	Max_tokens *int64 `yaml:"max_tokens,omitempty" json:"max_tokens,omitempty"`
+
+	// The most tokens of the answer, for a provider that takes this limit.
+	Max_completion_tokens *int64 `yaml:"max_completion_tokens,omitempty" json:"max_completion_tokens,omitempty"`
+
+	// The sampling temperature.
+	Temperature *float64 `yaml:"temperature,omitempty" json:"temperature,omitempty"`
+
+	// The probability mass of nucleus sampling.
+	Top_p *float64 `yaml:"top_p,omitempty" json:"top_p,omitempty"`
+
+	// The frequency penalty.
+	Frequency_penalty *float64 `yaml:"frequency_penalty,omitempty" json:"frequency_penalty,omitempty"`
+
+	// The presence penalty.
+	Presence_penalty *float64 `yaml:"presence_penalty,omitempty" json:"presence_penalty,omitempty"`
+
+	// The sampling seed.
+	Seed *int64 `yaml:"seed,omitempty" json:"seed,omitempty"`
+
+	// A sequence that ends the answer. Repeatable.
+	Stop []spec.Text `yaml:"stop,omitempty" json:"stop,omitempty"`
+
+	// The value of the x-opencode-session header, which keeps a provider's cache between requests.
+	Session_id spec.Text `yaml:"session_id,omitempty" json:"session_id,omitempty"`
+
+	// The size of the model's context window. A pull request that does not fit in it is refused.
+	Context_tokens int64 `yaml:"context_tokens,omitempty" json:"context_tokens,omitempty"`
+
+	// The tokens of the window to keep free beside the answer.
+	Context_margin int64 `yaml:"context_margin,omitempty" json:"context_margin,omitempty"`
+
+	// How long the model may be silent.
+	Idle_timeout spec.Duration `yaml:"idle_timeout,omitempty" json:"idle_timeout,omitempty"`
+
+	// How long the whole request may take.
+	Timeout spec.Duration `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+
+	// Write the request, the model's reasoning and its answer to standard error.
+	Debug bool `yaml:"debug,omitempty" json:"debug"`
+}
+
+// #Thread — a pull request or an issue.
+type Thread string
 
 // #ReviewResult — what `review --format json` prints.
 type ReviewResult struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,14 +38,17 @@ func (c core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
 	return &pb.GetOutput{Get: answer}, err
 }
 
-// call runs `charly review` in a process of its own, with an empty environment, as if typed in directory.
-func call(t *testing.T, plugin pb.CharlyClient, directory string, args ...string) (stdout, stderr string, code int) {
+// call runs `charly review` in a process of its own, with an empty environment, as if typed in directory. It adds to the
+// arguments the ones every call has.
+func call(t *testing.T, plugin pb.CharlyClient, directory, format, pullRequest string, more map[string]any) (stdout, stderr string, code int) {
 	t.Helper()
 	stream, err := plugin.Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	input, err := json.Marshal(map[string]any{"config": params.ReviewSubcommand{Args: args}, "directory": directory})
+	config := map[string]any{"pull_request": pullRequest, "model": "m", "base_url": "http://127.0.0.1:1/v1", "prompt_file": "rules.md", "idle_timeout": "3m", "debug": false}
+	maps.Copy(config, more)
+	input, err := json.Marshal(map[string]any{"config": config, "directory": directory, "format": format})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,38 +89,25 @@ func write(t *testing.T, file, text string) {
 	}
 }
 
-func TestHelpIsPrinted(t *testing.T) {
-	out, errs, code := call(t, plugintest.Start(t, "./cmd/serve", nil), t.TempDir(), "--help")
-	if code != 0 || errs != "" || !strings.Contains(out, "owner/repo#number") || !strings.Contains(out, "--prompt-file") {
-		t.Errorf("exit %d, stderr %q, stdout:\n%s", code, errs, out)
-	}
-}
-
 func TestACallThatLacksSomethingIsRefusedByName(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "rules.md"), "Review.")
 	write(t, filepath.Join(dir, "empty.md"), " \n")
-	settings := []string{"opencharly/plugin-review#1", "--model=m", "--base-url=http://127.0.0.1:1/v1"}
-	with := func(more ...string) []string { return append(settings[:len(settings):len(settings)], more...) }
 	none := plugintest.Start(t, "./cmd/serve", core{})
 	keyOnly := plugintest.Start(t, "./cmd/serve", core{secret: map[spec.Name]string{"ai-review-api-key": "k"}})
 	for _, c := range []struct {
 		plugin pb.CharlyClient
-		args   []string
+		more   map[string]any
 		want   string
 	}{
-		{none, nil, "missing flags: --base-url=STRING, --model=STRING, --prompt-file=STRING"},
-		{none, []string{"--model=m", "--base-url=x", "--prompt-file=y"}, "<pull-request>"},
-		{none, []string{"12"}, `"12" is not owner/repo#number`},
-		{none, with(), "--prompt-file"},
-		{none, with("--prompt-file=gone.md"), "--prompt-file: open " + filepath.Join(dir, "gone.md")},
-		{none, with("--prompt-file=rules.md", "--context-file=empty.md"), "--context-file: empty.md is empty"},
-		{none, with("--prompt-file=rules.md"), `secret "ai-review-api-key"`},
-		{keyOnly, with("--prompt-file", filepath.Join(dir, "rules.md")), `secret "github-token"`},
+		{none, map[string]any{"prompt_file": "gone.md"}, "--prompt-file: open " + filepath.Join(dir, "gone.md")},
+		{none, map[string]any{"context_file": []string{"empty.md"}}, "--context-file: empty.md is empty"},
+		{none, nil, `secret "ai-review-api-key"`},
+		{keyOnly, map[string]any{"prompt_file": filepath.Join(dir, "rules.md")}, `secret "github-token"`},
 	} {
-		out, errs, code := call(t, c.plugin, dir, c.args...)
+		out, errs, code := call(t, c.plugin, dir, "text", "opencharly/plugin-review#1", c.more)
 		if code != 1 || out != "" || !strings.Contains(errs, c.want) {
-			t.Errorf("review %q: exit %d, stdout %q, stderr %q; want %q", c.args, code, out, errs, c.want)
+			t.Errorf("review %v: exit %d, stdout %q, stderr %q; want %q", c.more, code, out, errs, c.want)
 		}
 	}
 }
@@ -137,9 +128,10 @@ func TestThePullRequestIsReadFromGitHub(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "rules.md"), "The rulebook.")
 	write(t, filepath.Join(dir, "design.md"), "The design.")
-	out, errs, code := call(t, live(t, "the-key"), dir, "opencharly/plugin-review#70", "--model=m", "--base-url=http://127.0.0.1:1/v1",
-		"--prompt-file=rules.md", "--context-file=design.md", "--issue=opencharly/plugin-review#69", "--issue=opencharly/plugin-review#999999",
-		"--exclude-comment=7839880650", "--debug")
+	out, errs, code := call(t, live(t, "the-key"), dir, "text", "opencharly/plugin-review#70", map[string]any{
+		"context_file": []string{"design.md"}, "issue": []string{"opencharly/plugin-review#69", "opencharly/plugin-review#999999"},
+		"exclude_comment": []int{7839880650}, "debug": true,
+	})
 	if code != 1 || out != "" {
 		t.Errorf("exit %d, stdout %q", code, out)
 	}
@@ -163,7 +155,7 @@ func TestThePullRequestIsReadFromGitHub(t *testing.T) {
 func TestADiffGitHubLeavesOutIsReadFromTheWholeDiff(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "rules.md"), "The rulebook.")
-	_, errs, _ := call(t, live(t, "k"), dir, "opencharly/charly#625", "--model=m", "--base-url=http://127.0.0.1:1/v1", "--prompt-file=rules.md", "--debug")
+	_, errs, _ := call(t, live(t, "k"), dir, "text", "opencharly/charly#625", map[string]any{"debug": true})
 	if !strings.Contains(errs, "```diff\ndiff --git ") || strings.Contains(errs, "patch omitted by the GitHub API (per-file diff too large)") {
 		t.Errorf("the log has no diff from the whole diff, or says that one is missing: %d bytes", len(errs))
 	}
@@ -177,7 +169,7 @@ func TestAModelReviewsAPullRequest(t *testing.T) {
 	}
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "rules.md"), "Review the pull request in at most three sentences. The last line is exactly `Verdict: PASS` or `Verdict: BLOCK`.")
-	out, errs, code := call(t, live(t, ""), dir, "opencharly/distro-arch#2", "--model", model, "--base-url", address, "--prompt-file=rules.md", "--format=json")
+	out, errs, code := call(t, live(t, ""), dir, "json", "opencharly/distro-arch#2", map[string]any{"model": model, "base_url": address})
 	var got params.ReviewResult
 	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 || errs != "" {
 		t.Fatalf("exit %d, %v, stderr %q, stdout %q", code, err, errs, out)

@@ -77,7 +77,7 @@ type issue struct {
 // fetch reads the whole pull request. Each read is needed: a review of a part of it would be a review
 // of something else.
 func (r *reviewer) fetch(ctx context.Context) (*pullRequest, error) {
-	t := r.PullRequest
+	t := r.pullRequest
 	at := fmt.Sprintf("/repos/%s/pulls/%d", t.Repo, t.Number)
 	pr := &pullRequest{}
 	if err := r.github.Get(ctx, at, pr); err != nil {
@@ -103,7 +103,7 @@ func (r *reviewer) fetch(ctx context.Context) (*pullRequest, error) {
 	}
 	pr.comments = append(append(pr.comments, reviews...), onLines...)
 
-	for _, t := range r.Issue {
+	for _, t := range r.issues {
 		i := issue{thread: t}
 		i.fault = r.github.Get(ctx, fmt.Sprintf("/repos/%s/issues/%d", t.Repo, t.Number), &i)
 		if i.fault == nil {
@@ -124,7 +124,7 @@ func (r *reviewer) list(ctx context.Context, path, kind string) ([]comment, erro
 	if err != nil {
 		return nil, err
 	}
-	return keep(all, r.ExcludeComment, kind), nil
+	return keep(all, r.Exclude_comment, kind), nil
 }
 
 // keep drops the excluded comments and says of the others where they come from.
