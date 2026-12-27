@@ -14,8 +14,8 @@ that does not fit in the model's context window is refused, not cut. Two options
 
 ## Use it
 
-Two files hold the credentials, each with the mode `600`. `$CHARLY_CONFIG_HOME` is
-`~/.config/charly` when it is not set.
+Two files hold the credentials, each with the mode `600`. When `$CHARLY_CONFIG_HOME` is not set, it is
+`$XDG_CONFIG_HOME/charly`, which is `~/.config/charly` on most machines.
 
 | File | Holds |
 |---|---|

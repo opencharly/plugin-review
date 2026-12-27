@@ -28,7 +28,7 @@ run.
 ## The procedure
 
 1. **Give it the two credentials**, each in a file only you can read, under `$CHARLY_CONFIG_HOME/review/`
-   (`~/.config/charly/review/` when that variable is not set): `api-key`, empty for a provider that takes no
+   (without that variable `$XDG_CONFIG_HOME/charly/review/`, so mostly `~/.config/charly/review/`): `api-key`, empty for a provider that takes no
    key, and `github-token`.
 2. **Run it.** The pull request, `--model`, `--base-url` and `--prompt-file` are required;
    `charly review --help` lists the rest.

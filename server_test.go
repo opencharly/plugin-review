@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/opencharly/plugin-review/params"
+	"github.com/opencharly/sdk/githubkit"
 	"github.com/opencharly/sdk/plugintest"
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/spec"
@@ -161,6 +162,25 @@ func TestADiffGitHubLeavesOutIsReadFromTheWholeDiff(t *testing.T) {
 	}
 }
 
+// The refusal is GitHub's own, for a merged pull request with 359 files. Any other failure ends the review: the model
+// would read less than there is.
+func TestOnlyADiffThatIsTooLargeMayBeMissing(t *testing.T) {
+	token := os.Getenv("GITHUB_TOKEN")
+	if token == "" {
+		t.Skip("GITHUB_TOKEN is not set: GitHub is not read")
+	}
+	var log strings.Builder
+	r := &reviewer{github: &githubkit.Client{Token: token}, log: &log}
+	for path, refusedForSize := range map[string]bool{"/repos/opencharly/charly/pulls/382": true, "/repos/opencharly/charly/pulls/999999": false} {
+		log.Reset()
+		whole, err := r.github.Diff(t.Context(), path)
+		files, err := r.fill([]changedFile{{Path: "a", Additions: 1}}, whole, err)
+		if got := err == nil && len(files) == 1 && files[0].lacksDiff(); got != refusedForSize || (log.Len() > 0) != refusedForSize {
+			t.Errorf("%s: files %v, error %v, log %q; want the review to go on: %v", path, files, err, log.String(), refusedForSize)
+		}
+	}
+}
+
 // REVIEW_MODEL and REVIEW_BASE_URL name a provider that takes no key, such as an Ollama on this host.
 func TestAModelReviewsAPullRequest(t *testing.T) {
 	model, address := os.Getenv("REVIEW_MODEL"), os.Getenv("REVIEW_BASE_URL")
@@ -170,7 +190,7 @@ func TestAModelReviewsAPullRequest(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "rules.md"), "Review the pull request in at most three sentences. The last line is exactly `Verdict: PASS` or `Verdict: BLOCK`.")
 	out, errs, code := call(t, live(t, ""), dir, "json", "opencharly/distro-arch#2", map[string]any{"model": model, "base_url": address})
-	var got params.ReviewResult
+	var got params.Review
 	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 || errs != "" {
 		t.Fatalf("exit %d, %v, stderr %q, stdout %q", code, err, errs, out)
 	}
@@ -178,4 +198,9 @@ func TestAModelReviewsAPullRequest(t *testing.T) {
 		t.Errorf("the review is %+v", got)
 	}
 	t.Logf("%s:\n%s", got.Verdict, got.Text)
+
+	out, errs, code = call(t, live(t, ""), dir, "text", "opencharly/distro-arch#2", map[string]any{"model": model, "base_url": address})
+	if verdict, err := verdictOf(out); err != nil || code != 0 || errs != "" {
+		t.Errorf("as text: exit %d, verdict %q, %v, stderr %q, stdout %q", code, verdict, err, errs, out)
+	}
 }

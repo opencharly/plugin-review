@@ -2,7 +2,9 @@ package review
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 
 	"github.com/opencharly/sdk/githubkit"
@@ -144,18 +146,25 @@ func keep(all []comment, exclude []int64, kind string) []comment {
 }
 
 // files reads the changed files. GitHub's list leaves the diff of a large file out, and the diff of
-// the whole pull request has it, unless that is too large as well; then the message says so.
+// the whole pull request has it. When GitHub refuses that one for its size, the message says so; any
+// other failure ends the review, because the model would read less than there is.
 func (r *reviewer) files(ctx context.Context, at string) ([]changedFile, error) {
 	files, err := githubkit.All[changedFile](ctx, r.github, at+"/files")
 	if err != nil || !slices.ContainsFunc(files, changedFile.lacksDiff) {
 		return files, err
 	}
 	whole, err := r.github.Diff(ctx, at)
+	return r.fill(files, whole, err)
+}
+
+// fill gives the files without a diff theirs from the whole diff, or from why there is none.
+func (r *reviewer) fill(files []changedFile, whole string, err error) ([]changedFile, error) {
+	if tooLarge(err) {
+		_, err = fmt.Fprintf(r.log, "review: GitHub gives no whole diff: %v\n", err)
+		return files, err
+	}
 	if err != nil {
-		if _, err := fmt.Fprintf(r.log, "review: the whole diff could not be read: %v\n", err); err != nil {
-			return nil, err
-		}
-		return files, nil
+		return nil, err
 	}
 	diffs := splitUnifiedDiff(whole)
 	for i, f := range files {
@@ -164,6 +173,12 @@ func (r *reviewer) files(ctx context.Context, at string) ([]changedFile, error) 
 		}
 	}
 	return files, nil
+}
+
+// tooLarge says that GitHub refused a diff because the pull request has too many lines or files.
+func tooLarge(err error) bool {
+	refused, ok := errors.AsType[*githubkit.Error](err)
+	return ok && refused.Status == http.StatusNotAcceptable
 }
 
 // lacksDiff says that lines of the file changed and GitHub's list does not show them. A rename or a

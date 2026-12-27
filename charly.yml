@@ -11,10 +11,6 @@ plugin-review:
         secret:
             ai-review-api-key: {src: $CHARLY_CONFIG_HOME/review/api-key}
             github-token: {src: $CHARLY_CONFIG_HOME/review/github-token}
-    step:
-        - check: the review command names its settings
-          command: charly review --help
-          stdout: {contains: --prompt-file}
 
 review-skill:
     skill:

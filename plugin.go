@@ -83,4 +83,4 @@ func secret(ctx context.Context, core *sdk.Executor, name spec.Name) (string, er
 }
 
 // result is what the command prints.
-type result = params.ReviewResult
+type result = params.Review

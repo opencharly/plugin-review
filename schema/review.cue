@@ -64,8 +64,12 @@ import "github.com/opencharly/spec/schema"
 // #Thread — a pull request or an issue.
 #Thread: =~"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
 
-// #ReviewResult — what `review --format json` prints.
-#ReviewResult: {
-	verdict!: "PASS" | "BLOCK"
+// _verdict — the words a review can end with.
+_verdict: {PASS: {}, BLOCK: {}} @vocab(review)
+_verdictWord: [for w, _ in _verdict {w}]
+
+// #Review — a review with its verdict, as `review --format json` prints it.
+#Review: {
+	verdict!: or(_verdictWord)
 	text!:    string // the review as the model wrote it, its verdict line included
 }

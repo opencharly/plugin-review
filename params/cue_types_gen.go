@@ -95,8 +95,8 @@ type ReviewArgument struct {
 // #Thread — a pull request or an issue.
 type Thread string
 
-// #ReviewResult — what `review --format json` prints.
-type ReviewResult struct {
+// #Review — a review with its verdict, as `review --format json` prints it.
+type Review struct {
 	Verdict string `yaml:"verdict,omitempty" json:"verdict"`
 
 	Text string `yaml:"text,omitempty" json:"text"`
