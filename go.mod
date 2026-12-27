@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/opencharly/sdk v0.2026361.605
-	github.com/opencharly/spec v0.2026361.404
+	github.com/opencharly/spec v0.2026361.612
 	google.golang.org/grpc v1.86.0
 )
 
