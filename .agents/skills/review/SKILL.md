@@ -35,7 +35,7 @@ run.
 
    ```sh
    charly review <owner>/<repo>#<n> --model <model> --base-url <url> --prompt-file rulebook.md \
-     --context-file DESIGN.md --issue <owner>/<repo>#<n> --debug > review.txt 2> review.log; echo rc=$?
+     --context-file DESIGN.md --issue <owner>/<repo>#<issue> --debug > review.txt 2> review.log; echo rc=$?
    ```
 
    The prompt file is the whole instruction to the model, so it has to ask for the verdict line of rule 1.
