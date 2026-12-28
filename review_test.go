@@ -58,6 +58,7 @@ func TestWhatEndedACallIsNamed(t *testing.T) {
 	}{
 		{&llmkit.EmptyCompletionError{FinishReason: "length"}, "the model produced no answer"},
 		{&llmkit.StallError{}, "the provider stopped streaming"},
+		{&llmkit.RepetitionError{}, "the model repeats itself"},
 		{fmt.Errorf("chat: %w", context.DeadlineExceeded), "longer than --timeout"},
 		{os.ErrDeadlineExceeded, "the provider never answered"},
 	} {
