@@ -3,8 +3,8 @@ module github.com/opencharly/plugin-review
 go 1.27.5
 
 require (
-	github.com/opencharly/sdk v0.2026362.2347
-	github.com/opencharly/spec v0.2026362.1625
+	github.com/opencharly/sdk v0.2026363.747
+	github.com/opencharly/spec v0.2026363.655
 	google.golang.org/grpc v1.86.0
 )
 

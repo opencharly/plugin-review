@@ -35,7 +35,7 @@ func (c core) Get(_ context.Context, in *pb.GetInput) (*pb.GetOutput, error) {
 	if !ok {
 		return nil, status.Errorf(codes.FailedPrecondition, "unmet: secret %q: this host has none", key.Secret)
 	}
-	answer, err := json.Marshal(spec.StoreValueWire{Secret: spec.Base64(base64.StdEncoding.EncodeToString([]byte(value)))})
+	answer, err := json.Marshal(spec.StoreValueWire{Secret: new(spec.Base64(base64.StdEncoding.EncodeToString([]byte(value))))})
 	return &pb.GetOutput{Get: answer}, err
 }
 

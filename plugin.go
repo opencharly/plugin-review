@@ -75,7 +75,7 @@ func secret(ctx context.Context, core *sdk.Executor, name spec.Name) (string, er
 	if err != nil {
 		return "", err
 	}
-	value, err := base64.StdEncoding.DecodeString(string(stored.Secret))
+	value, err := base64.StdEncoding.DecodeString(string(*stored.Secret))
 	if err != nil {
 		return "", fmt.Errorf("secret %q: %w", name, err)
 	}
