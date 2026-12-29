@@ -123,8 +123,11 @@ func (r *reviewer) fits(input int64) error {
 func (r *reviewer) explain(err error) error {
 	var empty *llmkit.EmptyCompletionError
 	var stall *llmkit.StallError
+	var repetition *llmkit.RepetitionError
 	var network net.Error
 	switch {
+	case errors.As(err, &repetition):
+		return fmt.Errorf("inconclusive: the model repeats itself; ask for the review again: %w", err)
 	case errors.As(err, &empty):
 		return fmt.Errorf("inconclusive: the model produced no answer; give it more --max-tokens or less --reasoning-effort: %w", err)
 	case errors.As(err, &stall):
@@ -141,7 +144,10 @@ func (r *reviewer) explain(err error) error {
 func reasoningOf(err error) string {
 	var empty *llmkit.EmptyCompletionError
 	var stall *llmkit.StallError
+	var repetition *llmkit.RepetitionError
 	switch {
+	case errors.As(err, &repetition):
+		return repetition.Reasoning
 	case errors.As(err, &empty):
 		return empty.Reasoning
 	case errors.As(err, &stall):

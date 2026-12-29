@@ -68,6 +68,7 @@ run.
 | `unmet: secret "…": this host has no …` | The file of that credential does not exist | Write it (step 1) |
 | `inconclusive: the review has no verdict line`, or `gives both verdicts` | The answer has the verdict in another form, or both of them | Read `CONTENT` in the log before you change the rulebook or the parser |
 | `inconclusive: the model produced no answer` | The model spent its tokens on reasoning | More `--max-tokens`, or less `--reasoning-effort` |
+| `inconclusive: the model repeats itself` | The model fell into a loop, and the call was ended there | Ask for the review again; a larger `--max-tokens` only makes the loop longer |
 | `inconclusive: the pull request is too large for one review` | The input and the room for the answer exceed `--context-tokens` | Split the pull request |
 | `reasoning=0 bytes` while `usage` counts reasoning tokens | The provider sends its reasoning in a field `llmkit` does not read | Add the field to `llmkit` in `opencharly/sdk`, prove it with its live test against that provider, then adopt the release |
 | A PASS and a later BLOCK on one head | Another input, or another sample | Step 5, then each run's `REASONING` for the rule only one of them applied |

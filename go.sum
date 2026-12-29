@@ -36,10 +36,10 @@ github.com/mitchellh/go-wordwrap v1.0.1 h1:TLuKupo69TCn6TQSyGxwI1EblZZEsQ0vMlAFQ
 github.com/mitchellh/go-wordwrap v1.0.1/go.mod h1:R62XHJLzvMFRBbcrT7m7WgmE1eOyTSsCt+hzestvNj0=
 github.com/openai/openai-go/v3 v3.61.0 h1:nMLuGFdKBF0sB3qFVNwE8kpBpenVN1ucYRoKcx7E1u0=
 github.com/openai/openai-go/v3 v3.61.0/go.mod h1:ufI1+K+t0ijRB3gk8eztiw1crcDpsBuxRQL4sbLIrts=
-github.com/opencharly/sdk v0.2026361.605 h1:X2bPV/CO2r41ow6K26i0yGMLzkEdcnVJcRnJslmfjGg=
-github.com/opencharly/sdk v0.2026361.605/go.mod h1:/DagdY2c9tGZpB+xt4G1jWBMLBAa+6RWaGd1UzFc6tY=
-github.com/opencharly/spec v0.2026361.612 h1:AoseriDSrjU1ZCs5bcGJ80nX3N19GIrAaQ1wvyQEgqY=
-github.com/opencharly/spec v0.2026361.612/go.mod h1:ylg/mla9EKTJ9yCD+Acgoab7o84o7f8XJiQQFwOG0e0=
+github.com/opencharly/sdk v0.2026362.2347 h1:QWZ4OtKDCR8T+aJzXqutuiL/cKgQKhOIs9ItKBzsVMU=
+github.com/opencharly/sdk v0.2026362.2347/go.mod h1:vfz35pKsdBsYjED3guaAtfzRJU5aojYW27S2tS2ZgzI=
+github.com/opencharly/spec v0.2026362.1625 h1:5QQfkGKO0WCPSBRPF+0cq+h70/RpPohCMkzYlYLA9D0=
+github.com/opencharly/spec v0.2026362.1625/go.mod h1:ylg/mla9EKTJ9yCD+Acgoab7o84o7f8XJiQQFwOG0e0=
 github.com/opencontainers/go-digest v1.0.1-0.20261015205711-63db54280247 h1:c50vdnxjrjIROnn9BNSSyW0Ip/yb7QTOSB9DCCtfP4s=
 github.com/opencontainers/go-digest v1.0.1-0.20261015205711-63db54280247/go.mod h1:RqnyioA3pIEZMkSbOIcrw32YSgETfn/VrLuEikEdPNU=
 github.com/opencontainers/image-spec v1.1.1 h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJwooC2xJA040=
