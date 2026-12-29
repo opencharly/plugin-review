@@ -67,6 +67,9 @@ func TestWhatEndedACallIsNamed(t *testing.T) {
 			t.Errorf("%v is explained as %q, want %q", c.err, err, c.want)
 		}
 	}
+	if got := reasoningOf(fmt.Errorf("chat: %w", &llmkit.RepetitionError{Reasoning: "again and again"})); got != "again and again" {
+		t.Errorf("the log keeps %q of a model that repeats itself, not its reasoning", got)
+	}
 	if refused := errors.New("401 Unauthorized"); r.explain(refused) != refused {
 		t.Error("a refusal of the provider is not its own message")
 	}
